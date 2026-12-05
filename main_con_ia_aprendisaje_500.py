@@ -9,56 +9,65 @@ def entrenar_ias():
     # Inicializar a los agentes (historial limpio para esta sesión)
     agentes = [AgenteIA(id_agente=i, reiniciar_historial=True) for i in range(num_jugadores)]
     
-    # Cargar memorias previas si ya existen (manteniendo epsilon para seguir explorando)
-    for agente in agentes:
-        agente.cargar_memoria(modo_exhibicion=False)
-
+    # Respaldar cerebros previos y cargar memorias compatibles manteniendo exploración
     total_partidas = 500
+    for agente in agentes:
+        agente.respaldar_memoria()
+        agente.cargar_memoria(modo_exhibicion=False)
+        agente.configurar_decaimiento(total_partidas)
+
     print(f"\n[*] Iniciando entrenamiento masivo por {total_partidas} partidas...")
+    episodio_actual = 0
 
-    for episodio in range(1, total_partidas + 1):
-        estados = juego.reset()
-        terminado = False
-        
-        puntuaciones = [0] * num_jugadores
-        victorias = [False] * num_jugadores
+    try:
+        for episodio in range(1, total_partidas + 1):
+            episodio_actual = episodio
+            estados = juego.reset()
+            terminado = False
+            
+            puntuaciones = [0] * num_jugadores
+            victorias = [False] * num_jugadores
 
-        while not terminado:
-            estaban_vivos = [juego.jugadores[i]["hp"] > 0 for i in range(num_jugadores)]
+            while not terminado:
+                estaban_vivos = [juego.jugadores[i]["hp"] > 0 for i in range(num_jugadores)]
 
-            # 1. Cada IA toma su decisión basada en el estado actual
-            acciones = []
+                # 1. Cada IA toma su decisión basada en el estado actual
+                acciones = []
+                for i, agente in enumerate(agentes):
+                    if estaban_vivos[i]:
+                        accion = agente.tomar_decision(estados[i])
+                        acciones.append(accion)
+                    else:
+                        acciones.append(4) # Si está muerto, se queda quieto
+
+                # 2. El entorno procesa las acciones de todos
+                siguientes_estados, recompensas, terminado = juego.step(acciones)
+
+                # 3. Acumular las recompensas y entrenar a los agentes que estaban vivos
+                for i, agente in enumerate(agentes):
+                    puntuaciones[i] += recompensas[i]
+                    if estaban_vivos[i]:
+                        terminado_agente = terminado or (juego.jugadores[i]["hp"] <= 0)
+                        agente.aprender(estados[i], acciones[i], recompensas[i], siguientes_estados[i], terminado_agente)
+
+                estados = siguientes_estados
+
+            if juego.ganador_id is not None:
+                victorias[juego.ganador_id] = True
+
+            # 4. Registrar la partida en el historial CSV y actualizar epsilon de cada agente
             for i, agente in enumerate(agentes):
-                if estaban_vivos[i]:
-                    accion = agente.tomar_decision(estados[i])
-                    acciones.append(accion)
-                else:
-                    acciones.append(4) # Si está muerto, se queda quieto
+                agente.registrar_partida(episodio, puntuaciones[i], victorias[i])
 
-            # 2. El entorno procesa las acciones de todos
-            siguientes_estados, recompensas, terminado = juego.step(acciones)
-
-            # 3. Acumular las recompensas y entrenar a los agentes que estaban vivos
-            for i, agente in enumerate(agentes):
-                puntuaciones[i] += recompensas[i]
-                if estaban_vivos[i]:
-                    terminado_agente = terminado or (juego.jugadores[i]["hp"] <= 0)
-                    agente.aprender(estados[i], acciones[i], recompensas[i], siguientes_estados[i], terminado_agente)
-
-            estados = siguientes_estados
-
-        if juego.ganador_id is not None:
-            victorias[juego.ganador_id] = True
-
-        # 4. Registrar la partida en el historial CSV y actualizar epsilon de cada agente
-        for i, agente in enumerate(agentes):
-            agente.registrar_partida(episodio, puntuaciones[i], victorias[i])
-
-        # Mostrar progreso cada 50 partidas en la terminal
-        if episodio % 50 == 0:
-            print(f"--- Partida {episodio}/{total_partidas} completada ---")
-            print(f"   -> Agente 0 | Puntuación: {puntuaciones[0]} | Epsilon: {agentes[0].epsilon}")
-            print(f"   -> Agente 1 | Puntuación: {puntuaciones[1]} | Epsilon: {agentes[1].epsilon}")
+            # Mostrar progreso y actualizar cerebros cada 50 partidas
+            if episodio % 50 == 0:
+                for agente in agentes:
+                    agente.guardar_memoria()
+                print(f"--- Partida {episodio}/{total_partidas} completada (cerebros actualizados) ---")
+                print(f"   -> Agente 0 | Puntuación: {puntuaciones[0]} | Epsilon: {agentes[0].epsilon:.3f}")
+                print(f"   -> Agente 1 | Puntuación: {puntuaciones[1]} | Epsilon: {agentes[1].epsilon:.3f}")
+    except KeyboardInterrupt:
+        print(f"\n[!] Entrenamiento interrumpido en la partida {episodio_actual}. Guardando progreso...")
 
     # 5. Guardar los cerebros definitivos en el disco duro (.pth)
     for agente in agentes:

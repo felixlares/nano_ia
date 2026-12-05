@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Entornos virtuales
+venv/
+.venv/
+env/
+
+# Variables de entorno y credenciales
+.env
+.env.*
+
+# Editores / Sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Opcional: descomenta si no deseas versionar checkpoints ni historiales antiguos
+# old_brain/
+# cerebros_guardados/*.csv

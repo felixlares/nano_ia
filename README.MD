@@ -12,21 +12,23 @@ Un entorno de aprendizaje por refuerzo (Reinforcement Learning) ligero creado en
 * **Zonas Seguras:** Las IAs quedan protegidas de los ataques si se refugian bajo la sombra de un árbol (área 3×3 alrededor de cada árbol).
 * **Frutas, Navegación y Tiempo:** Comer frutas otorga `+1 HP` y `+20 pts`. Cada turno resta `-1 pt` (chocar contra paredes o árboles resta `-5 pts`), y acercarse o alejarse de la salida cuando está visible ajusta `±1.5 pts` (*Reward Shaping*), guiando a las IAs sin permitir oscilaciones.
 * **Hall of Fame y Bonus de Ranking:** Se conservan automáticamente los **3 mejores Campeones** y **2 mejores Élites** en `cerebros_guardados/ranking_cerebros.json`. Las IAs conocen su puntuación actual y la brecha al récord: empatar/igualar el ranking otorga un **bonus de aprendizaje (`+150`)** y superar el récord `#1` otorga el **doble (`+300`)**, sin inflar la puntuación base del ranking.
+* **Memoria Episódica de 400 Movimientos:** Tanto los héroes (`h0`, `h1`) como los dragones (`b0`, `b1`) recuerdan los hasta 400 movimientos de cada partida (mapa de visitas, recencia y últimas acciones) para aprender navegación y coordinación de forma emergente.
 
 ## 📁 Estructura del Proyecto
 
 ```text
 nano_ia/
 ├── agentes/
-│   └── nano_ia.py                             # Red neuronal PyTorch y lógica de Q-Learning
+│   └── nano_ia.py                             # Double DQN (Héroes y Dragones), memoria 400 pasos y Hall of Fame
 ├── entorno/
-│   └── bosque_env.py                          # Entorno Gridworld, mecánicas y renderizado Pygame
-├── cerebros_guardados/                        # Modelos entrenados (.pth) e historial (.csv)
-├── main.py                                    # Demostración visual con los cerebros entrenados
-├── main_entrenamiento_1_noche_y_medio_dia.py  # Script principal de entrenamiento rápido
+│   ├── bosque_env.py                          # Entorno Gridworld, mecánicas adversariales y renderizado Pygame
+│   └── sprites_bosque.py                      # Sprites pixel-art 16-bit procedurales (héroes, dragones, bosque)
+├── cerebros_guardados/                        # Modelos entrenados (.pth), ranking_cerebros.json e historiales (.csv)
+├── main.py                                    # Demostración visual con selector de cerebros (--menu, --listar, --h0/--b0)
+├── main_entrenamiento_1_noche_y_medio_dia.py  # Entrenamiento adversarial rápido (Héroes vs Dragones)
 ├── main_con_ia_aprendisaje_500.py             # Entrenamiento de 500 partidas + demo visual
 ├── main_random_no_ia.py                       # Simulación base con movimientos aleatorios
-├── graficar_progreso.py                       # Gráfica de puntuación y tasa de victorias
+├── graficar_progreso.py                       # Gráfica de puntuación y tasa de victorias (h0, h1, b0, b1)
 ├── requirements.txt                           # Dependencias de Python
 └── LICENSE                                    # Licencia MIT
 ```
@@ -65,14 +67,15 @@ nano_ia/
 4. Ejecuta el modo que prefieras:
    * **Ver demostración con cerebros entrenados (y comparar modelos):**
      ```bash
-     python main.py                        # Usa los 4 *_final.pth
-     python main.py --listar               # Muestra el Hall of Fame y los .pth disponibles
-     python main.py --menu                 # Menú interactivo para elegir h0, h1, b0 y b1
-     python main.py --h0 top1 --h1 elite1  # Compara Campeón Top #1 vs Élite Top #1
+     python main.py                                                # Usa los 4 *_final.pth
+     python main.py --listar                                       # Muestra el Hall of Fame y los .pth disponibles
+     python main.py --menu                                         # Menú interactivo para elegir h0, h1, b0 y b1
+     python main.py --h0 top1 --h1 elite1                          # Compara Campeón Top #1 vs Élite Top #1
+     python main.py --h0 top1 --h1 final --b0 final --b1 random    # Combina héroes y dragones (atajos: final, top1..3, elite1..2, h0, h1, b0, b1, random)
      ```
-   * **Entrenar las Nano IAs:**
+   * **Entrenar las Nano IAs (Héroes `h0`/`h1` vs Dragones `b0`/`b1`):**
      ```bash
-     python main_entrenamiento_1_noche_y_medio_dia.py
+     python main_entrenamiento_1_noche_y_medio_dia.py 100          # Número de episodios configurable (50 por defecto)
      ```
    * **Graficar el progreso de aprendizaje (`h0`, `h1`, `b0` o `b1`):**
      ```bash

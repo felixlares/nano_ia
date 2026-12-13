@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <rect width="16" height="16" rx="2" fill="#1d4d24"/>
+  <!-- Gorro y cabello de héroe -->
+  <rect x="6" y="1" width="4" height="1" fill="#1a1618"/>
+  <rect x="4" y="2" width="8" height="1" fill="#4ecc56"/>
+  <rect x="3" y="3" width="10" height="2" fill="#249e38"/>
+  <rect x="3" y="5" width="10" height="1" fill="#f4cc44"/>
+  <!-- Rostro -->
+  <rect x="4" y="6" width="8" height="2" fill="#fcd4a8"/>
+  <rect x="5" y="6" width="1" height="1" fill="#1c2234"/>
+  <rect x="10" y="6" width="1" height="1" fill="#1c2234"/>
+  <!-- Túnica, escudo azul y espada -->
+  <rect x="4" y="8" width="8" height="4" fill="#249e38"/>
+  <rect x="4" y="10" width="8" height="1" fill="#7a4822"/>
+  <rect x="7" y="10" width="2" height="1" fill="#f4c634"/>
+  <rect x="2" y="9" width="2" height="3" fill="#306cd6"/>
+  <rect x="13" y="7" width="1" height="3" fill="#dee8f2"/>
+  <rect x="12" y="10" width="2" height="1" fill="#f4c634"/>
+  <!-- Botas -->
+  <rect x="5" y="12" width="2" height="2" fill="#7a4822"/>
+  <rect x="9" y="12" width="2" height="2" fill="#7a4822"/>
+</svg>

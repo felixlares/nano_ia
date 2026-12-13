@@ -1,0 +1,18 @@
+{
+  "name": "Gimnasio Nano IA: El Bosque",
+  "short_name": "Nano IA Bosque",
+  "description": "Héroes estilo 16-bit vs Dragones IA (Double DQN) ejecutándose directo en tu celular.",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#12101a",
+  "theme_color": "#12101a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

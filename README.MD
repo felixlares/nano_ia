@@ -24,6 +24,8 @@ nano_ia/
 │   ├── bosque_env.py                          # Entorno Gridworld, mecánicas adversariales y renderizado Pygame
 │   └── sprites_bosque.py                      # Sprites pixel-art 16-bit procedurales (héroes, dragones, bosque)
 ├── cerebros_guardados/                        # Modelos entrenados (.pth), ranking_cerebros.json e historiales (.csv)
+├── docs/                                      # Prototipo Web / PWA móvil listo para GitHub Pages
+├── exportar_cerebros_web.py                   # Exporta los .pth a binario Int16 para el navegador móvil
 ├── main.py                                    # Demostración visual con selector de cerebros (--menu, --listar, --h0/--b0)
 ├── main_entrenamiento_1_noche_y_medio_dia.py  # Entrenamiento adversarial rápido (Héroes vs Dragones)
 ├── main_con_ia_aprendisaje_500.py             # Entrenamiento de 500 partidas + demo visual
@@ -86,6 +88,14 @@ nano_ia/
      ```bash
      python main_random_no_ia.py
      ```
+   * **Actualizar y publicar la versión móvil (Web / PWA en GitHub Pages):**
+     ```bash
+     # 1. Exportar tus nuevos cerebros .pth a docs/cerebros/ (tras cada entrenamiento):
+     python exportar_cerebros_web.py
+     # 2. Probar localmente en navegador/celular en tu red:
+     python -m http.server 8000 --directory docs
+     ```
+     Luego haz `git push` y en GitHub ve a **Settings → Pages → Deploy from a branch → `main` / `/docs`**. Quedará accesible desde cualquier celular en `https://felixlares.github.io/nano_ia/`.
 
 ## 📄 Licencia
 

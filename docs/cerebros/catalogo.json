@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "record_top1": 1543.0,
+  "ranking": {
+    "campeon": [
+      {
+        "puesto": 1,
+        "archivo": "cerebro_campeon_top1.pth",
+        "agente": "h1",
+        "episodio": 75,
+        "puntuacion": 1543.0
+      },
+      {
+        "puesto": 2,
+        "archivo": "cerebro_campeon_top2.pth",
+        "agente": "h1",
+        "episodio": 65,
+        "puntuacion": 1506.0
+      },
+      {
+        "puesto": 3,
+        "archivo": "cerebro_campeon_top3.pth",
+        "agente": "h0",
+        "episodio": 90,
+        "puntuacion": 1494.0
+      }
+    ],
+    "elite": [
+      {
+        "puesto": 1,
+        "archivo": "cerebro_elite_top1.pth",
+        "agente": "h1",
+        "episodio": 45,
+        "puntuacion": 1392.7
+      },
+      {
+        "puesto": 2,
+        "archivo": "cerebro_elite_top2.pth",
+        "agente": "h0",
+        "episodio": 69,
+        "puntuacion": 1322.8
+      }
+    ]
+  },
+  "heroes": [
+    {
+      "id": "cerebro_campeon_top1",
+      "etiqueta": "🏆 Campeón Top #1 (h1 · 1543.0 pts)",
+      "archivo": "cerebro_campeon_top1.bin",
+      "num_entradas": 242,
+      "tamano_kb": 202.5,
+      "capas": [
+        {
+          "in": 242,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 3.2947e-05,
+          "b_offset": 61952,
+          "b_scale": 3.7703e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 62208,
+          "w_scale": 1.50084e-05,
+          "b_offset": 94976,
+          "b_scale": 6.4862e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 95104,
+          "w_scale": 1.64645e-05,
+          "b_offset": 103296,
+          "b_scale": 9.386e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 103360,
+          "w_scale": 1.79638e-05,
+          "b_offset": 103680,
+          "b_scale": 6.658e-06
+        }
+      ]
+    },
+    {
+      "id": "cerebro_campeon_top2",
+      "etiqueta": "🏆 Campeón Top #2 (h1 · 1506.0 pts)",
+      "archivo": "cerebro_campeon_top2.bin",
+      "num_entradas": 242,
+      "tamano_kb": 202.5,
+      "capas": [
+        {
+          "in": 242,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 2.99712e-05,
+          "b_offset": 61952,
+          "b_scale": 3.4611e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 62208,
+          "w_scale": 1.41824e-05,
+          "b_offset": 94976,
+          "b_scale": 5.8751e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 95104,
+          "w_scale": 1.33821e-05,
+          "b_offset": 103296,
+          "b_scale": 8.5238e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 103360,
+          "w_scale": 1.55802e-05,
+          "b_offset": 103680,
+          "b_scale": 6.2735e-06
+        }
+      ]
+    },
+    {
+      "id": "cerebro_campeon_top3",
+      "etiqueta": "🏆 Campeón Top #3 (h0 · 1494.0 pts)",
+      "archivo": "cerebro_campeon_top3.bin",
+      "num_entradas": 242,
+      "tamano_kb": 202.5,
+      "capas": [
+        {
+          "in": 242,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 2.75631e-05,
+          "b_offset": 61952,
+          "b_scale": 4.3366e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 62208,
+          "w_scale": 1.22553e-05,
+          "b_offset": 94976,
+          "b_scale": 5.7944e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 95104,
+          "w_scale": 1.47626e-05,
+          "b_offset": 103296,
+          "b_scale": 7.5062e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 103360,
+          "w_scale": 1.58766e-05,
+          "b_offset": 103680,
+          "b_scale": 1.2875e-06
+        }
+      ]
+    },
+    {
+      "id": "cerebro_elite_top1",
+      "etiqueta": "⭐ Élite Top #1 (h1 · 1392.7 pts)",
+      "archivo": "cerebro_elite_top1.bin",
+      "num_entradas": 242,
+      "tamano_kb": 202.5,
+      "capas": [
+        {
+          "in": 242,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 2.75819e-05,
+          "b_offset": 61952,
+          "b_scale": 3.6862e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 62208,
+          "w_scale": 1.23995e-05,
+          "b_offset": 94976,
+          "b_scale": 5.081e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 95104,
+          "w_scale": 1.20405e-05,
+          "b_offset": 103296,
+          "b_scale": 7.6792e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 103360,
+          "w_scale": 1.19013e-05,
+          "b_offset": 103680,
+          "b_scale": 5.3139e-06
+        }
+      ]
+    },
+    {
+      "id": "cerebro_elite_top2",
+      "etiqueta": "⭐ Élite Top #2 (h0 · 1322.8 pts)",
+      "archivo": "cerebro_elite_top2.bin",
+      "num_entradas": 242,
+      "tamano_kb": 202.5,
+      "capas": [
+        {
+          "in": 242,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 2.58671e-05,
+          "b_offset": 61952,
+          "b_scale": 3.248e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 62208,
+          "w_scale": 1.13829e-05,
+          "b_offset": 94976,
+          "b_scale": 4.7637e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 95104,
+          "w_scale": 1.27637e-05,
+          "b_offset": 103296,
+          "b_scale": 6.6295e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 103360,
+          "w_scale": 1.36416e-05,
+          "b_offset": 103680,
+          "b_scale": 6.3738e-06
+        }
+      ]
+    },
+    {
+      "id": "cerebro_heroe_h0_final",
+      "etiqueta": "🗡️ Héroe h0 Final",
+      "archivo": "cerebro_heroe_h0_final.bin",
+      "num_entradas": 242,
+      "tamano_kb": 202.5,
+      "capas": [
+        {
+          "in": 242,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 3.06693e-05,
+          "b_offset": 61952,
+          "b_scale": 3.8034e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 62208,
+          "w_scale": 1.37549e-05,
+          "b_offset": 94976,
+          "b_scale": 6.1306e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 95104,
+          "w_scale": 1.6209e-05,
+          "b_offset": 103296,
+          "b_scale": 8.2619e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 103360,
+          "w_scale": 1.68465e-05,
+          "b_offset": 103680,
+          "b_scale": 7.689e-06
+        }
+      ]
+    },
+    {
+      "id": "cerebro_heroe_h1_final",
+      "etiqueta": "🗡️ Héroe h1 Final",
+      "archivo": "cerebro_heroe_h1_final.bin",
+      "num_entradas": 242,
+      "tamano_kb": 202.5,
+      "capas": [
+        {
+          "in": 242,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 3.47867e-05,
+          "b_offset": 61952,
+          "b_scale": 3.8888e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 62208,
+          "w_scale": 1.72901e-05,
+          "b_offset": 94976,
+          "b_scale": 6.0863e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 95104,
+          "w_scale": 1.89489e-05,
+          "b_offset": 103296,
+          "b_scale": 8.2468e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 103360,
+          "w_scale": 1.70608e-05,
+          "b_offset": 103680,
+          "b_scale": 9.1778e-06
+        }
+      ]
+    }
+  ],
+  "bestias": [
+    {
+      "id": "cerebro_bestia_b0_final",
+      "etiqueta": "🐉 Dragón b0 Final",
+      "archivo": "cerebro_bestia_b0_final.bin",
+      "num_entradas": 230,
+      "tamano_kb": 196.5,
+      "capas": [
+        {
+          "in": 230,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 1.84208e-05,
+          "b_offset": 58880,
+          "b_scale": 2.7051e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 59136,
+          "w_scale": 1.26207e-05,
+          "b_offset": 91904,
+          "b_scale": 3.3356e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 92032,
+          "w_scale": 1.23074e-05,
+          "b_offset": 100224,
+          "b_scale": 5.654e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 100288,
+          "w_scale": 1.1535e-05,
+          "b_offset": 100608,
+          "b_scale": 2.492e-06
+        }
+      ]
+    },
+    {
+      "id": "cerebro_bestia_b1_final",
+      "etiqueta": "🐉 Dragón b1 Final",
+      "archivo": "cerebro_bestia_b1_final.bin",
+      "num_entradas": 230,
+      "tamano_kb": 196.5,
+      "capas": [
+        {
+          "in": 230,
+          "out": 256,
+          "w_offset": 0,
+          "w_scale": 1.40729e-05,
+          "b_offset": 58880,
+          "b_scale": 2.9109e-06
+        },
+        {
+          "in": 256,
+          "out": 128,
+          "w_offset": 59136,
+          "w_scale": 1.2341e-05,
+          "b_offset": 91904,
+          "b_scale": 3.6789e-06
+        },
+        {
+          "in": 128,
+          "out": 64,
+          "w_offset": 92032,
+          "w_scale": 1.38383e-05,
+          "b_offset": 100224,
+          "b_scale": 6.3628e-06
+        },
+        {
+          "in": 64,
+          "out": 5,
+          "w_offset": 100288,
+          "w_scale": 1.04484e-05,
+          "b_offset": 100608,
+          "b_scale": 4.301e-06
+        }
+      ]
+    }
+  ]
+}

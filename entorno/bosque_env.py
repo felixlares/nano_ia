@@ -1,13 +1,17 @@
 import random
 import pygame
 import sys
+from entorno.sprites_bosque import BibliotecaSprites
 
 class BosqueEnv:
     def __init__(self, num_jugadores):
         self.columnas = 20
         self.filas = 30
         self.num_jugadores = num_jugadores
-        self.tamano_celda = 20
+        self.tamano_celda = 24
+        self.altura_hud = 48
+        self.frame_render = 0
+        self.flash_alerta = 0
         self.juego_terminado = False
 
         # NUEVO: Control de tiempo máximo por partida para evitar bucles
@@ -17,6 +21,8 @@ class BosqueEnv:
         self.recompensa_niebla = 0.5 # Premio por cada casilla nueva revelada en Fase 3
         self.recompensa_acercamiento = 1.5 # Reward shaping por acercarse/alejarse de la salida visible
         self.meta_ranking = 0.0 # Récord actual del ranking (para que las IAs conozcan la meta)
+        self.hp_max_heroe = 2 # 2 toques directos de bestia eliminan al héroe
+        self.ataque_global_puertas = False # Las bestias IA solo ganan acorralando y tocando 2 veces
         
         self.entrada = None
         self.salida = None
@@ -24,6 +30,9 @@ class BosqueEnv:
         self.frutas = []
         self.criaturas = []
         self.jugadores = []
+        self.ganador_bando = None
+        self.ultimas_recompensas_bestias = [0.0] * num_jugadores
+        self.puntuaciones_bestias = [0.0] * num_jugadores
         self.exploradas_fase3 = [set() for _ in range(num_jugadores)]
 
     def _celdas_en_vision(self, x, y):
@@ -127,6 +136,10 @@ class BosqueEnv:
         # --- NUEVO: Control de Fases y Ganador ---
         self.fase_juego = 1
         self.ganador_id = None
+        self.ganador_bando = None
+        self.flash_alerta = 0
+        self.ultimas_recompensas_bestias = [0.0] * len(self.criaturas)
+        self.puntuaciones_bestias = [0.0] * len(self.criaturas)
         self.exploradas_fase3 = [set() for _ in range(self.num_jugadores)]
 
         return self.obtener_estado()
@@ -168,20 +181,28 @@ class BosqueEnv:
             self._generar_fruta_nueva()
         jugador["frutas_comidas"] = 0
 
-    def _finalizar_step(self, recompensas):
-        """Acumula la puntuación base de cada jugador y devuelve el estado actualizado."""
+    def _finalizar_step(self, recompensas, recompensas_bestias=None):
+        """Acumula la puntuación base de héroes y bestias y devuelve el estado actualizado."""
         for i, jugador in enumerate(self.jugadores):
             jugador["puntuacion_actual"] += recompensas[i]
+        if recompensas_bestias is None:
+            recompensas_bestias = [0.0] * len(self.criaturas)
+        self.ultimas_recompensas_bestias = recompensas_bestias
+        for b_idx in range(len(self.criaturas)):
+            self.puntuaciones_bestias[b_idx] += recompensas_bestias[b_idx]
         return self.obtener_estado(), recompensas, self.juego_terminado
 
-    def step(self, acciones):
+    def step(self, acciones, acciones_bestias=None):
         if self.juego_terminado:
+            self.ultimas_recompensas_bestias = [0.0] * len(self.criaturas)
             return self.obtener_estado(), [0.0] * self.num_jugadores, True
         
         # NUEVO: Incrementar el contador de pasos en cada tick del juego
         self.pasos_actuales += 1
 
         recompensas = [0.0] * self.num_jugadores
+        recompensas_bestias = [0.0] * len(self.criaturas)
+        pos_heroes_ant = [(j["x"], j["y"]) for j in self.jugadores]
 
         # # 1. MOVER JUGADORES
         # for i, jugador in enumerate(self.jugadores):
@@ -234,9 +255,9 @@ class BosqueEnv:
                 dist_salida_nueva = abs(jugador["x"] - self.salida[0]) + abs(jugador["y"] - self.salida[1])
                 recompensas[i] += (dist_salida_ant - dist_salida_nueva) * self.recompensa_acercamiento
 
-            # Comer fruta (Aumentamos el premio para motivarlos a desviarse)
+            # Comer fruta (cura hasta hp_max_heroe para mantener la regla de 2 toques letales)
             if pos in self.frutas:
-                jugador["hp"] += 1
+                jugador["hp"] = min(self.hp_max_heroe, jugador["hp"] + 1)
                 jugador["frutas_comidas"] += 1
                 self.frutas.remove(pos)
                 recompensas[i] += 20  # ¡Antes era 10, ahora es un manjar!
@@ -274,64 +295,160 @@ class BosqueEnv:
                 elif self.fase_juego == 3:
                     recompensas[i] += 1000
                     self.ganador_id = i # Registramos quién fue el campeón
+                    self.ganador_bando = "heroes"
                     self.juego_terminado = True
-                    return self._finalizar_step(recompensas)
+                    for b_idx in range(len(self.criaturas)):
+                        recompensas_bestias[b_idx] -= 200.0
+                    return self._finalizar_step(recompensas, recompensas_bestias)
 
-        # 2. MOVER CRIATURAS
+        # 2. MOVER CRIATURAS / BESTIAS (IA b0, b1 o aleatorio si acciones_bestias es None)
+        pos_bestias_ant = list(self.criaturas)
+        heroes_vivos_pos = [(j["x"], j["y"]) for j in self.jugadores if j["hp"] > 0]
         nuevas_criaturas = []
-        for cx, cy in self.criaturas:
-            nx, ny = self._mover_entidad(cx, cy, random.randint(0, 4))
-            
-            # Si la criatura come una fruta
+
+        for b_idx, (cx, cy) in enumerate(self.criaturas):
+            if acciones_bestias is not None and b_idx < len(acciones_bestias):
+                accion_b = acciones_bestias[b_idx]
+            else:
+                accion_b = random.randint(0, 4)
+
+            dist_ant = (
+                min(abs(cx - hx) + abs(cy - hy) for hx, hy in heroes_vivos_pos)
+                if heroes_vivos_pos
+                else 0
+            )
+            nx, ny = self._mover_entidad(cx, cy, accion_b)
+
+            # Castigo por chocar con árbol/borde o por paso del tiempo
+            if nx == cx and ny == cy and accion_b != 4:
+                recompensas_bestias[b_idx] -= 5.0
+            else:
+                recompensas_bestias[b_idx] -= 1.0
+
+            # Reward Shaping de caza: acercarse al héroe vivo más cercano
+            if heroes_vivos_pos:
+                dist_nueva = min(abs(nx - hx) + abs(ny - hy) for hx, hy in heroes_vivos_pos)
+                recompensas_bestias[b_idx] += (dist_ant - dist_nueva) * self.recompensa_acercamiento
+
+            # Si la bestia come una fruta (niega curación a los héroes)
             if (nx, ny) in self.frutas:
                 self.frutas.remove((nx, ny))
                 self._generar_fruta_nueva()
-                # print("¡Una criatura se comió una fruta! El bosque generó otra.")
+                recompensas_bestias[b_idx] += 10.0
 
-            # Si la criatura pisa Entrada o Salida (Ataque global)
-            if (nx, ny) == self.salida or (nx, ny) == self.entrada:
-                # print("¡ALERTA GLOBAL! Criatura en puerta.")
+            # Ataque global en puertas (desactivado por defecto cuando las bestias son IA)
+            if self.ataque_global_puertas and ((nx, ny) == self.salida or (nx, ny) == self.entrada):
+                self.flash_alerta = 4
                 for i, jugador in enumerate(self.jugadores):
                     if jugador["hp"] > 0 and not self._en_zona_segura(jugador["x"], jugador["y"]):
                         jugador["hp"] -= 1
                         recompensas[i] -= 10
-                        # print(f"Jugador {i} sufre daño global. HP: {jugador['hp']}")
                         if jugador["hp"] <= 0:
                             self._matar_jugador(i, recompensas)
 
             nuevas_criaturas.append((nx, ny))
         self.criaturas = nuevas_criaturas
 
-        # 3. COLISIONES DIRECTAS JUGADOR-CRIATURA
+        # 3. COLISIONES DIRECTAS HÉROE-BESTIA (2 toques fuera de sombra = eliminación)
         for i, jugador in enumerate(self.jugadores):
             if jugador["hp"] <= 0: continue
             pos = (jugador["x"], jugador["y"])
-            
-            if pos in self.criaturas:
+
+            bestias_que_tocaron = []
+            for b_idx, pos_b in enumerate(self.criaturas):
+                cruce_frontal = (pos == pos_bestias_ant[b_idx] and pos_b == pos_heroes_ant[i])
+                if pos == pos_b or cruce_frontal:
+                    bestias_que_tocaron.append(b_idx)
+
+            if bestias_que_tocaron:
                 if self._en_zona_segura(jugador["x"], jugador["y"]):
-                    # print(f"Jugador {i} se escondió en la sombra de un árbol.")
+                    # El héroe está protegido bajo la sombra de un árbol
                     pass
                 else:
                     jugador["hp"] -= 1
                     recompensas[i] -= 20
-                    # print(f"Jugador {i} fue mordido! HP: {jugador['hp']}")
+                    self.flash_alerta = 3
+                    for b_idx in bestias_que_tocaron:
+                        recompensas_bestias[b_idx] += 150.0  # Premio por tocar/morder al héroe
                     if jugador["hp"] <= 0:
                         self._matar_jugador(i, recompensas)
+                        for b_idx in bestias_que_tocaron:
+                            recompensas_bestias[b_idx] += 400.0  # Gran premio por eliminar al héroe
 
-        # NUEVO CONDICIONAL DE CIERRE: 
-        # A. Si se acabaron los pasos permitidos (Timeout)
+        # NUEVO CONDICIONAL DE CIERRE:
+        # A. Si todos los héroes murieron, ¡GANAN LAS BESTIAS!
+        if all(j["hp"] <= 0 for j in self.jugadores):
+            self.juego_terminado = True
+            self.ganador_bando = "bestias"
+            for b_idx in range(len(self.criaturas)):
+                recompensas_bestias[b_idx] += 800.0
+            return self._finalizar_step(recompensas, recompensas_bestias)
+
+        # B. Si se acabaron los pasos permitidos (Timeout)
         if self.pasos_actuales >= self.max_pasos:
             self.juego_terminado = True
             for i in range(self.num_jugadores):
-                recompensas[i] -= 20 # Castigo leve por agotamiento de tiempo
-            return self._finalizar_step(recompensas)
+                recompensas[i] -= 20
+            for b_idx in range(len(self.criaturas)):
+                recompensas_bestias[b_idx] -= 20.0
+            return self._finalizar_step(recompensas, recompensas_bestias)
 
-        # B. Si todos los jugadores murieron, la partida termina de inmediato
-        if all(j["hp"] <= 0 for j in self.jugadores):
-            self.juego_terminado = True
-            return self._finalizar_step(recompensas)
+        return self._finalizar_step(recompensas, recompensas_bestias)
 
-        return self._finalizar_step(recompensas)
+    def obtener_estados_bestias(self):
+        """
+        Genera el estado de observación para cada bestia IA (b0, b1...).
+        Códigos del mapa de bestia:
+          0=suelo, 1=sombra, 2=árbol, 3=fruta, 5=salida, 6=entrada,
+          7=otra bestia, 8=YO (esta bestia), 9=héroe vivo.
+        """
+        estados_bestias = []
+        heroes_vivos = [
+            {
+                "x": j["x"],
+                "y": j["y"],
+                "hp": j["hp"],
+                "en_sombra": self._en_zona_segura(j["x"], j["y"]),
+            }
+            for j in self.jugadores
+            if j["hp"] > 0
+        ]
+
+        for b_idx, (bx, by) in enumerate(self.criaturas):
+            mapa = [[0 for _ in range(self.columnas)] for _ in range(self.filas)]
+
+            for ax, ay in self.arboles:
+                for dx in [-1, 0, 1]:
+                    for dy in [-1, 0, 1]:
+                        nx, ny = ax + dx, ay + dy
+                        if 0 <= nx < self.columnas and 0 <= ny < self.filas:
+                            mapa[ny][nx] = 1
+            for ax, ay in self.arboles:
+                mapa[ay][ax] = 2
+            for fx, fy in self.frutas:
+                mapa[fy][fx] = 3
+
+            mapa[self.entrada[1]][self.entrada[0]] = 6
+            mapa[self.salida[1]][self.salida[0]] = 5
+
+            for j_idx, (ox, oy) in enumerate(self.criaturas):
+                if j_idx != b_idx:
+                    mapa[oy][ox] = 7
+            for h in heroes_vivos:
+                mapa[h["y"]][h["x"]] = 9
+            mapa[by][bx] = 8
+
+            estados_bestias.append(
+                {
+                    "mapa": mapa,
+                    "heroes": heroes_vivos,
+                    "fase_juego": self.fase_juego,
+                    "num_heroes_total": self.num_jugadores,
+                    "puntuacion_actual": self.puntuaciones_bestias[b_idx],
+                }
+            )
+
+        return estados_bestias
 
     def obtener_estado(self):
         """
@@ -405,69 +522,123 @@ class BosqueEnv:
         return estados_jugadores
 
     def render(self):
-        # 1. Inicializar ventana
+        # 1. Inicializar ventana y cache de sprites 16-bit una sola vez
+        ancho_mapa = self.columnas * self.tamano_celda
+        alto_mapa = self.filas * self.tamano_celda
+
         if not hasattr(self, 'pantalla'):
             pygame.init()
-            self.pantalla = pygame.display.set_mode((self.columnas * self.tamano_celda, self.filas * self.tamano_celda))
+            self.pantalla = pygame.display.set_mode((ancho_mapa, alto_mapa + self.altura_hud))
             pygame.display.set_caption("Gimnasio Nano IA: El Bosque")
             self.reloj = pygame.time.Clock()
+            self.sprites = BibliotecaSprites(self.tamano_celda)
+            self.fuente_hud = pygame.font.SysFont("consolas", 13, bold=True)
+            self.fuente_hud_peq = pygame.font.SysFont("consolas", 11, bold=True)
+
+            self.sombra_virgen = pygame.Surface((self.tamano_celda, self.tamano_celda))
+            self.sombra_virgen.set_alpha(235)
+            self.sombra_virgen.fill((6, 8, 14))
+
+            self.sombra_explorada = pygame.Surface((self.tamano_celda, self.tamano_celda))
+            self.sombra_explorada.set_alpha(135)
+            self.sombra_explorada.fill((14, 22, 34))
 
         for evento in pygame.event.get():
             if evento.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
 
-        # Colores
-        COLOR_SUELO = (34, 139, 34)      # Verde oscuro para el pasto
-        COLOR_ENTRADA = (0, 0, 255)      # Azul
-        COLOR_SALIDA = (255, 215, 0)     # Dorado / Amarillo
-        COLOR_ARBOL = (139, 69, 19)      # Marrón
-        COLOR_FRUTA = (255, 69, 0)       # Rojo anaranjado
-        COLOR_CRIATURA = (128, 0, 128)   # Morado
-        COLOR_JUGADOR = (0, 255, 255)    # Cian (Celeste)
-        COLOR_SOMBRA = (25, 110, 25)     # Verde un poco más oscuro para la zona segura
+        self.frame_render += 1
+        y_off = self.altura_hud
 
-        self.pantalla.fill(COLOR_SUELO)
+        # --- 2. DIBUJAR HUD SUPERIOR RETRO ---
+        pygame.draw.rect(self.pantalla, (24, 20, 30), (0, 0, ancho_mapa, self.altura_hud))
+        pygame.draw.line(self.pantalla, (218, 174, 52), (0, self.altura_hud - 2), (ancho_mapa, self.altura_hud - 2), 2)
 
-        def dibujar_celda(coordenada, color):
-            x, y = coordenada
-            rect = pygame.Rect(x * self.tamano_celda, y * self.tamano_celda, self.tamano_celda, self.tamano_celda)
-            pygame.draw.rect(self.pantalla, color, rect)
-            pygame.draw.rect(self.pantalla, (20, 100, 20), rect, 1)
+        fase_texto = f"FASE {self.fase_juego}/3" + (" [NIEBLA]" if self.fase_juego == 3 else "")
+        fase_color = (255, 214, 72) if self.fase_juego == 3 else (152, 232, 168)
+        self.pantalla.blit(self.fuente_hud.render(fase_texto, True, fase_color), (10, 6))
 
-        # Dibujar zonas seguras (sombras de los árboles)
+        pasos_txt = self.fuente_hud_peq.render(f"Turnos: {self.pasos_actuales}/{self.max_pasos}", True, (205, 210, 220))
+        self.pantalla.blit(pasos_txt, (10, 26))
+
+        # Mostrar estado (corazones + puntos) de los primeros 2 héroes en el HUD
+        for idx, j in enumerate(self.jugadores[:2]):
+            col_x = 175 + idx * 155
+            color_badge = (78, 204, 86) if idx == 0 else (92, 178, 250)
+            etiqueta = self.fuente_hud_peq.render(f"H{idx}:", True, color_badge)
+            self.pantalla.blit(etiqueta, (col_x, 7))
+
+            if j["hp"] > 0:
+                corazones_visibles = min(j["hp"], 5)
+                for h_i in range(corazones_visibles):
+                    self.pantalla.blit(self.sprites.corazon, (col_x + 26 + h_i * 15, 6))
+                if j["hp"] > 5:
+                    extra = self.fuente_hud_peq.render(f"+{j['hp'] - 5}", True, (255, 168, 178))
+                    self.pantalla.blit(extra, (col_x + 26 + 5 * 15 + 2, 7))
+            else:
+                ko_txt = self.fuente_hud_peq.render("CAÍDO", True, (230, 82, 82))
+                self.pantalla.blit(ko_txt, (col_x + 26, 7))
+
+            pts_j = j.get("puntuacion_actual", 0.0)
+            info_j = self.fuente_hud_peq.render(f"Pts:{pts_j:5.0f} F:{j['frutas_comidas']}", True, (226, 226, 232))
+            self.pantalla.blit(info_j, (col_x, 26))
+
+        # --- 3. DIBUJAR TERRENO DEL BOSQUE ---
+        def pos_px(coordenada):
+            return coordenada[0] * self.tamano_celda, y_off + coordenada[1] * self.tamano_celda
+
+        for y in range(self.filas):
+            py = y_off + y * self.tamano_celda
+            for x in range(self.columnas):
+                self.pantalla.blit(self.sprites.obtener_suelo(x, y), (x * self.tamano_celda, py))
+
+        # Zonas seguras (sombra 3x3 alrededor de los árboles)
+        sombras_dibujadas = set()
         for ax, ay in self.arboles:
             for dx in [-1, 0, 1]:
                 for dy in [-1, 0, 1]:
                     nx, ny = ax + dx, ay + dy
-                    if 0 <= nx < self.columnas and 0 <= ny < self.filas:
-                        dibujar_celda((nx, ny), COLOR_SOMBRA)
+                    if 0 <= nx < self.columnas and 0 <= ny < self.filas and (nx, ny) not in sombras_dibujadas:
+                        sombras_dibujadas.add((nx, ny))
+                        self.pantalla.blit(self.sprites.sombra_zona, pos_px((nx, ny)))
 
-        # Dibujar elementos
-        dibujar_celda(self.entrada, COLOR_ENTRADA)
-        dibujar_celda(self.salida, COLOR_SALIDA)
-        for a in self.arboles: dibujar_celda(a, COLOR_ARBOL)
-        for f in self.frutas: dibujar_celda(f, COLOR_FRUTA)
-        for c in self.criaturas: dibujar_celda(c, COLOR_CRIATURA)
-        for j in self.jugadores: 
-            if j["hp"] > 0: # Solo dibujamos IAs vivas
-                dibujar_celda((j["x"], j["y"]), COLOR_JUGADOR)
+        # Portales (Entrada rúnica azul y Salida dorada animada)
+        self.pantalla.blit(self.sprites.entrada, pos_px(self.entrada))
+        sprite_salida = self.sprites.salidas[(self.frame_render // 4) % 2]
+        self.pantalla.blit(sprite_salida, pos_px(self.salida))
 
-        # ==========================================
-        # EFECTO VISUAL: NIEBLA DE GUERRA DE 2 NIVELES (Fase 3)
-        # ==========================================
+        # Árboles frondosos y frutas brillantes
+        for a in self.arboles:
+            self.pantalla.blit(self.sprites.arbol, pos_px(a))
+        for f in self.frutas:
+            self.pantalla.blit(self.sprites.fruta, pos_px(f))
+
+        # Dragones IA animados (B0 carmesí, B1 obsidiana/esmeralda, aleteo en 2 frames)
+        for idx, c in enumerate(self.criaturas):
+            sprite_dragon = self.sprites.obtener_dragon(idx, (self.frame_render // 3 + idx) % 2)
+            self.pantalla.blit(sprite_dragon, pos_px(c))
+
+        # Héroes (estilo Link con túnica verde/azul)
+        for j in self.jugadores:
+            if j["hp"] > 0:
+                px, py = pos_px((j["x"], j["y"]))
+                if self._en_zona_segura(j["x"], j["y"]):
+                    # Halo sutil de protección cuando el héroe está bajo sombra segura
+                    pygame.draw.circle(
+                        self.pantalla,
+                        (120, 238, 168),
+                        (px + self.tamano_celda // 2, py + self.tamano_celda // 2),
+                        self.tamano_celda // 2 - 1,
+                        1,
+                    )
+                self.pantalla.blit(self.sprites.obtener_heroe(j["id"]), (px, py))
+
+        # --- 4. NIEBLA DE GUERRA DE 2 NIVELES (Fase 3) ---
         if hasattr(self, 'fase_juego') and self.fase_juego == 3:
             exploradas_global = set().union(*self.exploradas_fase3) if self.exploradas_fase3 else set()
-
-            sombra_virgen = pygame.Surface((self.tamano_celda, self.tamano_celda))
-            sombra_virgen.set_alpha(240)  # Niebla nunca explorada (casi negro)
-            sombra_virgen.fill((0, 0, 0))
-
-            sombra_explorada = pygame.Surface((self.tamano_celda, self.tamano_celda))
-            sombra_explorada.set_alpha(140)  # Zona ya descubierta fuera del radio actual
-            sombra_explorada.fill((10, 15, 25))
-
             for y in range(self.filas):
+                py = y_off + y * self.tamano_celda
                 for x in range(self.columnas):
                     visible = False
                     for jugador in self.jugadores:
@@ -477,8 +648,13 @@ class BosqueEnv:
                                 break
 
                     if not visible:
-                        sombra = sombra_explorada if (x, y) in exploradas_global else sombra_virgen
-                        self.pantalla.blit(sombra, (x * self.tamano_celda, y * self.tamano_celda))
+                        sombra = self.sombra_explorada if (x, y) in exploradas_global else self.sombra_virgen
+                        self.pantalla.blit(sombra, (x * self.tamano_celda, py))
+
+        # Destello rojo breve en el borde si un dragón lanzó ataque global en una puerta
+        if self.flash_alerta > 0:
+            pygame.draw.rect(self.pantalla, (235, 52, 52), (0, y_off, ancho_mapa, alto_mapa), 4)
+            self.flash_alerta -= 1
 
         pygame.display.flip()
         self.reloj.tick(10)

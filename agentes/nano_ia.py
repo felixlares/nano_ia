@@ -14,6 +14,7 @@ import torch.optim as optim
 
 
 NUM_CARACTERISTICAS = 172  # 47 características globales/relativas (incl. niebla y ranking) + 125 parche local 5x5
+NUM_CARACTERISTICAS_BESTIA = 160  # 35 características de caza/coordinación + 125 parche local 5x5
 
 
 def extraer_caracteristicas(estado):
@@ -176,6 +177,134 @@ def extraer_caracteristicas(estado):
     return np.concatenate((globales, canales_locales))
 
 
+def extraer_caracteristicas_bestia(estado_bestia):
+    """
+    Convierte el estado de una bestia IA (b0, b1) en un vector compacto (160 floats)
+    orientado a perseguir, coordinar encerronas y acorralar a los héroes.
+    """
+    mapa = np.asarray(estado_bestia["mapa"], dtype=np.int8)
+    filas, columnas = mapa.shape
+    max_dist = float(filas + columnas)
+
+    pos_yo = np.argwhere(mapa == 8)
+    if len(pos_yo) == 0:
+        return np.zeros(NUM_CARACTERISTICAS_BESTIA, dtype=np.float32)
+
+    y, x = int(pos_yo[0, 0]), int(pos_yo[0, 1])
+
+    def esta_bloqueado(nx, ny):
+        if nx < 0 or nx >= columnas or ny < 0 or ny >= filas:
+            return 1.0
+        return 1.0 if mapa[ny, nx] == 2 else 0.0
+
+    def vector_mas_cercano(valor):
+        coords = np.argwhere(mapa == valor)
+        if len(coords) == 0:
+            return 0.0, 0.0, 0.0, 0.0, 0.0, 1.0
+        dists = np.abs(coords[:, 0] - y) + np.abs(coords[:, 1] - x)
+        idx = int(np.argmin(dists))
+        ty, tx = int(coords[idx, 0]), int(coords[idx, 1])
+        dx, dy = tx - x, ty - y
+        return (
+            1.0,
+            dx / float(columnas),
+            dy / float(filas),
+            float(np.sign(dx)),
+            float(np.sign(dy)),
+            float(dists[idx]) / max_dist,
+        )
+
+    # 1. Posición propia y obstáculos inmediatos (2 + 4 = 6)
+    pos_x_norm = x / max(1.0, float(columnas - 1))
+    pos_y_norm = y / max(1.0, float(filas - 1))
+    bloqs = (
+        esta_bloqueado(x, y - 1),
+        esta_bloqueado(x, y + 1),
+        esta_bloqueado(x - 1, y),
+        esta_bloqueado(x + 1, y),
+    )
+
+    # 2. Héroes ordenados por cercanía (héroe #1: 8 floats, héroe #2: 7 floats -> 15)
+    heroes = list(estado_bestia.get("heroes") or [])
+    heroes.sort(key=lambda h: abs(h["x"] - x) + abs(h["y"] - y))
+
+    if len(heroes) >= 1:
+        h1 = heroes[0]
+        dx1, dy1 = h1["x"] - x, h1["y"] - y
+        d1 = (abs(dx1) + abs(dy1)) / max_dist
+        h1_feat = (
+            1.0,
+            dx1 / float(columnas),
+            dy1 / float(filas),
+            float(np.sign(dx1)),
+            float(np.sign(dy1)),
+            d1,
+            min(float(h1["hp"]), 2.0) / 2.0,
+            1.0 if h1.get("en_sombra") else 0.0,
+        )
+    else:
+        h1_feat = (0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+
+    if len(heroes) >= 2:
+        h2 = heroes[1]
+        dx2, dy2 = h2["x"] - x, h2["y"] - y
+        d2 = (abs(dx2) + abs(dy2)) / max_dist
+        h2_feat = (
+            1.0,
+            dx2 / float(columnas),
+            dy2 / float(filas),
+            float(np.sign(dx2)),
+            float(np.sign(dy2)),
+            d2,
+            1.0 if h2.get("en_sombra") else 0.0,
+        )
+    else:
+        h2_feat = (0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
+
+    # 3. Compañero dragón (6) y puerta de salida (5) para coordinar encerronas
+    compa_feat = vector_mas_cercano(7)
+    s_vis, sdx, sdy, ssx, ssy, _ = vector_mas_cercano(5)
+    salida_feat = (s_vis, sdx, sdy, ssx, ssy)
+
+    # 4. Contexto global (3)
+    fase_norm = float(estado_bestia.get("fase_juego", 1)) / 3.0
+    total_h = max(1, int(estado_bestia.get("num_heroes_total", 2)))
+    ratio_vivos = float(len(heroes)) / float(total_h)
+    pts_norm = float(np.clip(float(estado_bestia.get("puntuacion_actual", 0.0)) / 1500.0, -1.0, 1.0))
+
+    globales = np.array(
+        [
+            pos_x_norm,
+            pos_y_norm,
+            *bloqs,
+            *h1_feat,
+            *h2_feat,
+            *compa_feat,
+            *salida_feat,
+            fase_norm,
+            ratio_vivos,
+            pts_norm,
+        ],
+        dtype=np.float32,
+    )
+
+    # 5. Ventana local 5x5 en 5 canales binarios (125)
+    mapa_pad = np.pad(mapa, pad_width=2, mode="constant", constant_values=2)
+    parche = mapa_pad[y : y + 5, x : x + 5]
+    canales_locales = np.stack(
+        [
+            (parche == 2),  # Paredes y árboles
+            (parche == 1),  # Sombra segura (donde el héroe no recibe daño)
+            (parche == 9),  # Héroes vivos
+            (parche == 7),  # Compañero dragón
+            (parche == 5),  # Salida
+        ],
+        axis=0,
+    ).astype(np.float32).reshape(-1)
+
+    return np.concatenate((globales, canales_locales))
+
+
 class RedNeuronalNano(nn.Module):
     def __init__(self, num_entradas=NUM_CARACTERISTICAS, num_acciones=5):
         super(RedNeuronalNano, self).__init__()
@@ -194,12 +323,13 @@ class RedNeuronalNano(nn.Module):
 
 
 class AgenteIA:
-    def __init__(self, id_agente, reiniciar_historial=False):
+    def __init__(self, id_agente, reiniciar_historial=False, num_entradas=NUM_CARACTERISTICAS, prefijo="agente"):
         self.id_agente = id_agente
-        self.red = RedNeuronalNano()
+        self.prefijo = prefijo
+        self.red = RedNeuronalNano(num_entradas=num_entradas)
 
         # Red Objetivo (Target Network) para estabilizar los valores Q futuros
-        self.red_objetivo = RedNeuronalNano()
+        self.red_objetivo = RedNeuronalNano(num_entradas=num_entradas)
         self.red_objetivo.load_state_dict(self.red.state_dict())
         self.red_objetivo.eval()
 
@@ -228,10 +358,16 @@ class AgenteIA:
         self.actualizaciones = 0
 
         # Archivos de guardado
-        self.archivo_historial = f"{self.carpeta_modelos}/historial_agente_{self.id_agente}.csv"
+        self.archivo_historial = f"{self.carpeta_modelos}/historial_{self.prefijo}_{self.id_agente}.csv"
 
         if reiniciar_historial or not os.path.exists(self.archivo_historial):
             self.iniciar_nuevo_historial()
+
+    def _extraer(self, estado):
+        return extraer_caracteristicas(estado)
+
+    def _nombre_archivo_final(self):
+        return f"cerebro_{self.prefijo}{self.id_agente}_final.pth"
 
     def iniciar_nuevo_historial(self):
         """Crea o limpia el archivo CSV del agente para una nueva sesión de entrenamiento."""
@@ -245,7 +381,7 @@ class AgenteIA:
             return random.randint(0, 4)
 
         # 2. EXPLOTACIÓN
-        caracteristicas = extraer_caracteristicas(estado)
+        caracteristicas = self._extraer(estado)
         entrada_tensor = torch.from_numpy(caracteristicas).unsqueeze(0)
 
         with torch.no_grad():
@@ -255,7 +391,7 @@ class AgenteIA:
 
     def guardar_memoria(self, nombre_archivo=None):
         if nombre_archivo is None:
-            nombre_archivo = f"cerebro_agente{self.id_agente}_final.pth"
+            nombre_archivo = self._nombre_archivo_final()
 
         ruta_completa = os.path.join(self.carpeta_modelos, nombre_archivo)
         torch.save(self.red.state_dict(), ruta_completa)
@@ -263,7 +399,7 @@ class AgenteIA:
     def respaldar_memoria(self, nombre_archivo=None):
         """Respalda el cerebro actual con fecha/hora antes de sobrescribirlo en un nuevo entrenamiento."""
         if nombre_archivo is None:
-            nombre_archivo = f"cerebro_agente{self.id_agente}_final.pth"
+            nombre_archivo = self._nombre_archivo_final()
 
         ruta_actual = os.path.join(self.carpeta_modelos, nombre_archivo)
         if not os.path.exists(ruta_actual):
@@ -287,7 +423,7 @@ class AgenteIA:
 
     def cargar_memoria(self, nombre_archivo=None, modo_exhibicion=True):
         if nombre_archivo is None:
-            nombre_archivo = f"cerebro_agente{self.id_agente}_final.pth"
+            nombre_archivo = self._nombre_archivo_final()
 
         ruta_completa = os.path.join(self.carpeta_modelos, nombre_archivo)
         if not os.path.exists(ruta_completa):
@@ -314,8 +450,8 @@ class AgenteIA:
         Guarda la experiencia en el Replay Buffer y entrena por mini-batches
         usando Double DQN + Target Network + Huber Loss.
         """
-        feat_actual = extraer_caracteristicas(estado)
-        feat_sig = extraer_caracteristicas(estado_siguiente)
+        feat_actual = self._extraer(estado)
+        feat_sig = self._extraer(estado_siguiente)
         recompensa_esc = float(recompensa) / self.escala_recompensa
 
         self.memoria.append(
@@ -375,6 +511,28 @@ class AgenteIA:
             writer.writerow([numero_partida, round(puntuacion_total, 1), victoria, round(self.epsilon, 3)])
 
         self.reducir_epsilon()
+
+
+class AgenteBestia(AgenteIA):
+    """
+    Agente IA cazador (dragones b0, b1). Comparte el motor Double DQN de AgenteIA
+    pero usa sensores orientados a perseguir, coordinar encerronas y eliminar héroes.
+    """
+
+    def __init__(self, id_bestia, reiniciar_historial=False):
+        etiqueta = id_bestia if isinstance(id_bestia, str) else f"b{id_bestia}"
+        super().__init__(
+            id_agente=etiqueta,
+            reiniciar_historial=reiniciar_historial,
+            num_entradas=NUM_CARACTERISTICAS_BESTIA,
+            prefijo="bestia",
+        )
+
+    def _extraer(self, estado):
+        return extraer_caracteristicas_bestia(estado)
+
+    def _nombre_archivo_final(self):
+        return f"cerebro_bestia_{self.id_agente}_final.pth"
 
 
 class GestorHallOfFame:

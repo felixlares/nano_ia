@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import random
 import shutil
@@ -12,7 +13,7 @@ import torch.nn.functional as F
 import torch.optim as optim
 
 
-NUM_CARACTERISTICAS = 163  # 38 características globales/relativas + 125 del parche local 5x5
+NUM_CARACTERISTICAS = 172  # 47 características globales/relativas (incl. niebla y ranking) + 125 parche local 5x5
 
 
 def extraer_caracteristicas(estado):
@@ -86,6 +87,44 @@ def extraer_caracteristicas(estado):
     frutas_norm = min(float(estado["frutas"]), 10.0) / 10.0
     en_niebla = 1.0 if np.any(mapa == -1) else 0.0
 
+    # 4b. Sensor de frontera de niebla en Fase 3 (7):
+    #     Solo usa la memoria de casillas ya visitadas/reveladas (sin revelar nada oculto).
+    if en_niebla > 0.0:
+        exploradas = estado.get("exploradas_fase3") or set()
+        sin_explorar = np.ones((filas, columnas), dtype=bool)
+        if exploradas:
+            ex_arr = np.fromiter((c for par in exploradas for c in par), dtype=np.int16).reshape(-1, 2)
+            sin_explorar[ex_arr[:, 1], ex_arr[:, 0]] = False
+        coords_niebla = np.argwhere(sin_explorar)
+        pct_explorado = float(len(exploradas)) / float(filas * columnas)
+        if len(coords_niebla) > 0:
+            dists_n = np.abs(coords_niebla[:, 0] - y) + np.abs(coords_niebla[:, 1] - x)
+            idx_n = int(np.argmin(dists_n))
+            ny_f, nx_f = int(coords_niebla[idx_n, 0]), int(coords_niebla[idx_n, 1])
+            ndx, ndy = nx_f - x, ny_f - y
+            niebla_feat = (
+                1.0,
+                ndx / float(columnas),
+                ndy / float(filas),
+                float(np.sign(ndx)),
+                float(np.sign(ndy)),
+                float(dists_n[idx_n]) / max_dist,
+                pct_explorado,
+            )
+        else:
+            niebla_feat = (0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0)
+    else:
+        niebla_feat = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+    # 4c. Conciencia del ranking (2): puntuación actual y brecha respecto al récord objetivo
+    pts_actual = float(estado.get("puntuacion_actual", 0.0))
+    meta_ranking = float(estado.get("meta_ranking", 0.0))
+    puntuacion_norm = float(np.clip(pts_actual / 1500.0, -1.0, 1.0))
+    if meta_ranking > 0.0:
+        brecha_ranking = float(np.clip((pts_actual - meta_ranking) / 1500.0, -1.0, 1.0))
+    else:
+        brecha_ranking = 0.0
+
     globales = np.array(
         [
             pos_x_norm,
@@ -111,6 +150,9 @@ def extraer_caracteristicas(estado):
             hp_norm,
             frutas_norm,
             en_niebla,
+            *niebla_feat,
+            puntuacion_norm,
+            brecha_ranking,
         ],
         dtype=np.float32,
     )
@@ -330,6 +372,156 @@ class AgenteIA:
         """Guarda las métricas en el archivo CSV y ajusta el epsilon."""
         with open(self.archivo_historial, mode="a", newline="") as archivo:
             writer = csv.writer(archivo)
-            writer.writerow([numero_partida, puntuacion_total, victoria, round(self.epsilon, 3)])
+            writer.writerow([numero_partida, round(puntuacion_total, 1), victoria, round(self.epsilon, 3)])
 
         self.reducir_epsilon()
+
+
+class GestorHallOfFame:
+    """
+    Mantiene únicamente los mejores cerebros en disco para no llenar la carpeta:
+      - Top 3 Campeones (`cerebro_campeon_top1..3.pth`)
+      - Top 2 Élites (`cerebro_elite_top1..2.pth`)
+    Cuando aparece un cerebro con mayor puntuación, desplaza/reemplaza al menor.
+    """
+
+    def __init__(self, carpeta_modelos="cerebros_guardados", max_campeones=3, max_elites=2):
+        self.carpeta_modelos = carpeta_modelos
+        os.makedirs(self.carpeta_modelos, exist_ok=True)
+        self.limites = {"campeon": max_campeones, "elite": max_elites}
+        self.archivo_ranking = os.path.join(self.carpeta_modelos, "ranking_cerebros.json")
+        self.ranking = self._cargar_ranking()
+
+    def _cargar_ranking(self):
+        ranking_vacio = {"campeon": [], "elite": []}
+        if not os.path.exists(self.archivo_ranking):
+            return ranking_vacio
+
+        try:
+            with open(self.archivo_ranking, mode="r", encoding="utf-8") as fh:
+                datos = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            return ranking_vacio
+
+        limpio = {"campeon": [], "elite": []}
+        for cat in ("campeon", "elite"):
+            entradas = datos.get(cat, [])
+            validas = [
+                e for e in entradas
+                if os.path.exists(os.path.join(self.carpeta_modelos, e.get("archivo", "")))
+            ]
+            validas.sort(key=lambda e: float(e.get("puntuacion", -1e9)), reverse=True)
+            limpio[cat] = validas[: self.limites[cat]]
+        return limpio
+
+    def _guardar_ranking(self):
+        with open(self.archivo_ranking, mode="w", encoding="utf-8") as fh:
+            json.dump(self.ranking, fh, indent=2, ensure_ascii=False)
+
+    def obtener_meta_ranking(self, categoria="campeon"):
+        """
+        Devuelve (umbral_top, record_top1) de la categoría solicitada.
+        Si todavía no hay registros, devuelve (0.0, 0.0).
+        """
+        lista = self.ranking.get(categoria, [])
+        if not lista:
+            return 0.0, 0.0
+        record_top1 = float(lista[0]["puntuacion"])
+        umbral_top = float(lista[-1]["puntuacion"])
+        return umbral_top, record_top1
+
+    def calcular_bonus_ranking(self, categoria, puntuacion_base, bonus_base=150.0, margen_empate=15.0):
+        """
+        Calcula el bonus de aprendizaje (separado de la puntuación base para evitar inflación):
+          - Superar el récord #1 (> record_top1): bonus doble (+300 por defecto)
+          - Empatar/igualar el ranking (dentro de ±margen_empate del Top o entrar al Top): bonus simple (+150)
+          - Primer récord absoluto (ranking vacío): bonus simple (+150)
+        Devuelve (bonus, etiqueta) donde etiqueta es 'SUPERO_RECORD', 'EMPATO_RANKING', 'PRIMER_RECORD' o None.
+        """
+        umbral_top, record_top1 = self.obtener_meta_ranking(categoria)
+        puntuacion_base = float(puntuacion_base)
+
+        if record_top1 <= 0.0:
+            return float(bonus_base), "PRIMER_RECORD"
+        if puntuacion_base > record_top1:
+            return float(bonus_base * 2.0), "SUPERO_RECORD"
+        if puntuacion_base >= (umbral_top - margen_empate):
+            return float(bonus_base), "EMPATO_RANKING"
+        return 0.0, None
+
+    def registrar_si_mejora(self, categoria, agente, puntuacion, episodio):
+        """
+        Evalúa si `agente` entra en el Top de `categoria` ('campeon' o 'elite').
+        Si entra, guarda y reordena los archivos top1..topK y devuelve (True, puesto).
+        """
+        if categoria not in self.limites:
+            raise ValueError(f"Categoría desconocida: {categoria}")
+
+        limite = self.limites[categoria]
+        lista = self.ranking[categoria]
+        puntuacion = round(float(puntuacion), 1)
+
+        if len(lista) >= limite and puntuacion <= float(lista[-1]["puntuacion"]):
+            return False, None
+
+        # 1. Guardar temporalmente el nuevo candidato
+        ruta_nuevo_tmp = os.path.join(self.carpeta_modelos, f"_tmp_{categoria}_nuevo.pth")
+        torch.save(agente.red.state_dict(), ruta_nuevo_tmp)
+
+        nueva_entrada = {
+            "agente": int(agente.id_agente),
+            "episodio": int(episodio),
+            "puntuacion": puntuacion,
+            "_ruta_origen": ruta_nuevo_tmp,
+            "_es_nuevo": True,
+        }
+
+        candidatos = []
+        for e in lista:
+            ruta_exist = os.path.join(self.carpeta_modelos, e["archivo"])
+            if os.path.exists(ruta_exist):
+                copia = dict(e)
+                copia["_ruta_origen"] = ruta_exist
+                copia["_es_nuevo"] = False
+                candidatos.append(copia)
+        candidatos.append(nueva_entrada)
+
+        # 2. Ordenar de mayor a menor puntuación y recortar al límite
+        candidatos.sort(key=lambda e: float(e["puntuacion"]), reverse=True)
+        ganadores = candidatos[:limite]
+        descartados = candidatos[limite:]
+
+        # 3. Mover a nombres temporales intermedios para evitar colisiones al reordenar
+        rutas_intermedias = []
+        for idx, item in enumerate(ganadores, start=1):
+            ruta_inter = os.path.join(self.carpeta_modelos, f"_tmp_{categoria}_slot_{idx}.pth")
+            shutil.move(item["_ruta_origen"], ruta_inter)
+            rutas_intermedias.append((idx, item, ruta_inter))
+
+        # 4. Eliminar archivos desplazados fuera del Top
+        for desc in descartados:
+            if os.path.exists(desc["_ruta_origen"]):
+                os.remove(desc["_ruta_origen"])
+
+        # 5. Renombrar a nombres definitivos top1..topK y actualizar JSON
+        nuevo_ranking = []
+        puesto_nuevo = None
+        for idx, item, ruta_inter in rutas_intermedias:
+            nombre_final = f"cerebro_{categoria}_top{idx}.pth"
+            ruta_final = os.path.join(self.carpeta_modelos, nombre_final)
+            shutil.move(ruta_inter, ruta_final)
+            if item["_es_nuevo"]:
+                puesto_nuevo = idx
+            nuevo_ranking.append(
+                {
+                    "puesto": idx,
+                    "archivo": nombre_final,
+                    "agente": item["agente"],
+                    "episodio": item["episodio"],
+                    "puntuacion": item["puntuacion"],
+                }
+            )
+
+        self.ranking[categoria] = nuevo_ranking
+        self._guardar_ranking()
+        return True, puesto_nuevo

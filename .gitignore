@@ -23,6 +23,7 @@ Thumbs.db
 
 # Respaldos locales automáticos de entrenamiento
 cerebros_guardados/respaldos/
+old_brain
 
 # Opcional: descomenta si no deseas versionar checkpoints ni historiales antiguos
 # old_brain/

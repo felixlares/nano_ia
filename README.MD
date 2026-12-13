@@ -6,11 +6,12 @@ Un entorno de aprendizaje por refuerzo (Reinforcement Learning) ligero creado en
 
 * **Objetivo (Sistema de 3 Fases):** Las IAs deben llegar a la salida (puerta dorada) antes de que se acabe el tiempo (400 turnos).
   * **Fase 1 → Fase 2:** Al llegar a la salida (+100 pts), se regeneran las frutas y las puertas de entrada y salida se intercambian.
-  * **Fase 2 → Fase 3:** Al llegar nuevamente (+200 pts), las puertas se intercambian otra vez y se activa la **niebla de guerra** (visión limitada a un radio de 2 casillas alrededor de cada IA).
+  * **Fase 2 → Fase 3:** Al llegar nuevamente (+200 pts), las puertas se intercambian otra vez y se activa la **niebla de guerra** (visión limitada a un radio de 2 casillas alrededor de cada IA). Descubrir casillas nuevas de niebla otorga `+0.5 pts` por casilla (una sola vez por jugador) y en pantalla se distingue entre zona visible, zona ya explorada y niebla virgen.
   * **Victoria (Fase 3):** Al alcanzar la salida en la fase final (+1000 pts), la IA gana la partida.
 * **Criaturas:** Monstruos (cuadros morados) patrullan el mapa al azar. Si tocan a una IA fuera de zona segura le restan vida (`-1 HP`, `-20 pts`). Si pisan una puerta (entrada o salida), lanzan un ataque global (`-1 HP`, `-10 pts`) a toda IA que no esté resguardada.
 * **Zonas Seguras:** Las IAs quedan protegidas de los ataques si se refugian bajo la sombra de un árbol (área 3×3 alrededor de cada árbol).
-* **Frutas y Tiempo:** Comer frutas otorga `+1 HP` y `+20 pts`. Cada turno resta `-1 pt` (y chocar contra paredes o árboles resta `-5 pts`), incentivando rutas eficientes.
+* **Frutas, Navegación y Tiempo:** Comer frutas otorga `+1 HP` y `+20 pts`. Cada turno resta `-1 pt` (chocar contra paredes o árboles resta `-5 pts`), y acercarse o alejarse de la salida cuando está visible ajusta `±1.5 pts` (*Reward Shaping*), guiando a las IAs sin permitir oscilaciones.
+* **Hall of Fame y Bonus de Ranking:** Se conservan automáticamente los **3 mejores Campeones** y **2 mejores Élites** en `cerebros_guardados/ranking_cerebros.json`. Las IAs conocen su puntuación actual y la brecha al récord: empatar/igualar el ranking otorga un **bonus de aprendizaje (`+150`)** y superar el récord `#1` otorga el **doble (`+300`)**, sin inflar la puntuación base del ranking.
 
 ## 📁 Estructura del Proyecto
 

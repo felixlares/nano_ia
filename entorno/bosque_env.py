@@ -13,6 +13,10 @@ class BosqueEnv:
         # NUEVO: Control de tiempo máximo por partida para evitar bucles
         self.pasos_actuales = 0
         self.max_pasos = 400 # Límite de 400 movimientos por partida
+        self.radio_niebla = 2
+        self.recompensa_niebla = 0.5 # Premio por cada casilla nueva revelada en Fase 3
+        self.recompensa_acercamiento = 1.5 # Reward shaping por acercarse/alejarse de la salida visible
+        self.meta_ranking = 0.0 # Récord actual del ranking (para que las IAs conozcan la meta)
         
         self.entrada = None
         self.salida = None
@@ -20,6 +24,28 @@ class BosqueEnv:
         self.frutas = []
         self.criaturas = []
         self.jugadores = []
+        self.exploradas_fase3 = [set() for _ in range(num_jugadores)]
+
+    def _celdas_en_vision(self, x, y):
+        """Devuelve el conjunto de coordenadas visibles dentro del radio de niebla."""
+        celdas = set()
+        for dy in range(-self.radio_niebla, self.radio_niebla + 1):
+            ny = y + dy
+            if 0 <= ny < self.filas:
+                for dx in range(-self.radio_niebla, self.radio_niebla + 1):
+                    nx = x + dx
+                    if 0 <= nx < self.columnas:
+                        celdas.add((nx, ny))
+        return celdas
+
+    def _inicializar_exploracion_fase3(self):
+        """Marca el 5x5 inicial de cada jugador vivo como ya visible al arrancar la Fase 3."""
+        self.exploradas_fase3 = []
+        for jugador in self.jugadores:
+            if jugador["hp"] > 0:
+                self.exploradas_fase3.append(self._celdas_en_vision(jugador["x"], jugador["y"]))
+            else:
+                self.exploradas_fase3.append(set())
 
     def generar_coordenada_vacia(self):
         """Genera una coordenada aleatoria verificando TODOS los elementos actuales."""
@@ -44,7 +70,10 @@ class BosqueEnv:
         if nueva_pos is not None:
             self.frutas.append(nueva_pos)
 
-    def reset(self):
+    def reset(self, meta_ranking=None):
+        if meta_ranking is not None:
+            self.meta_ranking = float(meta_ranking)
+
         # 1. LIMPIEZA TOTAL: Borramos todo rastro de la partida anterior
         self.entrada = None
         self.salida = None
@@ -88,7 +117,8 @@ class BosqueEnv:
                 "x": self.entrada[0],
                 "y": self.entrada[1],
                 "hp": 2,
-                "frutas_comidas": 0 # Nuevo: rastreamos cuántas frutas ha comido
+                "frutas_comidas": 0, # Nuevo: rastreamos cuántas frutas ha comido
+                "puntuacion_actual": 0.0, # Puntuación base acumulada en la partida actual
             })
 
         self.juego_terminado = False
@@ -97,6 +127,7 @@ class BosqueEnv:
         # --- NUEVO: Control de Fases y Ganador ---
         self.fase_juego = 1
         self.ganador_id = None
+        self.exploradas_fase3 = [set() for _ in range(self.num_jugadores)]
 
         return self.obtener_estado()
 
@@ -137,14 +168,20 @@ class BosqueEnv:
             self._generar_fruta_nueva()
         jugador["frutas_comidas"] = 0
 
+    def _finalizar_step(self, recompensas):
+        """Acumula la puntuación base de cada jugador y devuelve el estado actualizado."""
+        for i, jugador in enumerate(self.jugadores):
+            jugador["puntuacion_actual"] += recompensas[i]
+        return self.obtener_estado(), recompensas, self.juego_terminado
+
     def step(self, acciones):
         if self.juego_terminado:
-            return self.obtener_estado(), [0] * self.num_jugadores, True
+            return self.obtener_estado(), [0.0] * self.num_jugadores, True
         
         # NUEVO: Incrementar el contador de pasos en cada tick del juego
         self.pasos_actuales += 1
 
-        recompensas = [0] * self.num_jugadores
+        recompensas = [0.0] * self.num_jugadores
 
         # # 1. MOVER JUGADORES
         # for i, jugador in enumerate(self.jugadores):
@@ -176,6 +213,12 @@ class BosqueEnv:
 
             # Guardamos la posición antes de mover para saber si se quedó trabado
             x_ant, y_ant = jugador["x"], jugador["y"]
+            salida_visible_antes = (self.fase_juego < 3) or (
+                abs(x_ant - self.salida[0]) <= self.radio_niebla
+                and abs(y_ant - self.salida[1]) <= self.radio_niebla
+            )
+            dist_salida_ant = abs(x_ant - self.salida[0]) + abs(y_ant - self.salida[1])
+
             jugador["x"], jugador["y"] = self._mover_entidad(jugador["x"], jugador["y"], acciones[i])
             pos = (jugador["x"], jugador["y"])
             
@@ -186,12 +229,25 @@ class BosqueEnv:
             else:
                 recompensas[i] -= 1  # Penalización normal por el paso del tiempo
 
+            # Reward Shaping: premiar acercarse / castigar alejarse solo si la salida era visible
+            if salida_visible_antes:
+                dist_salida_nueva = abs(jugador["x"] - self.salida[0]) + abs(jugador["y"] - self.salida[1])
+                recompensas[i] += (dist_salida_ant - dist_salida_nueva) * self.recompensa_acercamiento
+
             # Comer fruta (Aumentamos el premio para motivarlos a desviarse)
             if pos in self.frutas:
                 jugador["hp"] += 1
                 jugador["frutas_comidas"] += 1
                 self.frutas.remove(pos)
                 recompensas[i] += 20  # ¡Antes era 10, ahora es un manjar!
+
+            # Exploración en Fase 3: premiar descubrimiento de niebla nueva (1 vez por casilla)
+            if self.fase_juego == 3:
+                visibles = self._celdas_en_vision(jugador["x"], jugador["y"])
+                nuevas = visibles - self.exploradas_fase3[i]
+                if nuevas:
+                    self.exploradas_fase3[i].update(nuevas)
+                    recompensas[i] += len(nuevas) * self.recompensa_niebla
 
             # Ganar
             # --- NUEVO: SISTEMA DE 3 FASES ---
@@ -212,13 +268,14 @@ class BosqueEnv:
                     # Intercambiar Puertas nuevamente
                     self.entrada, self.salida = self.salida, self.entrada
                     self.fase_juego = 3
+                    self._inicializar_exploracion_fase3()
                     fase_cambiada_este_turno = True
                     
                 elif self.fase_juego == 3:
                     recompensas[i] += 1000
                     self.ganador_id = i # Registramos quién fue el campeón
                     self.juego_terminado = True
-                    return self.obtener_estado(), recompensas, self.juego_terminado
+                    return self._finalizar_step(recompensas)
 
         # 2. MOVER CRIATURAS
         nuevas_criaturas = []
@@ -267,14 +324,14 @@ class BosqueEnv:
             self.juego_terminado = True
             for i in range(self.num_jugadores):
                 recompensas[i] -= 20 # Castigo leve por agotamiento de tiempo
-            return self.obtener_estado(), recompensas, self.juego_terminado
+            return self._finalizar_step(recompensas)
 
         # B. Si todos los jugadores murieron, la partida termina de inmediato
         if all(j["hp"] <= 0 for j in self.jugadores):
             self.juego_terminado = True
-            return self.obtener_estado(), recompensas, self.juego_terminado
+            return self._finalizar_step(recompensas)
 
-        return self.obtener_estado(), recompensas, self.juego_terminado
+        return self._finalizar_step(recompensas)
 
     def obtener_estado(self):
         """
@@ -337,7 +394,10 @@ class BosqueEnv:
             estado_personal = {
                 "mapa": mapa,             # Lo que la IA "ve"
                 "hp": jugador["hp"],      # Su vida actual
-                "frutas": jugador["frutas_comidas"] # Su inventario
+                "frutas": jugador["frutas_comidas"], # Su inventario
+                "exploradas_fase3": set(self.exploradas_fase3[i]) if self.fase_juego == 3 else set(),
+                "puntuacion_actual": jugador["puntuacion_actual"],
+                "meta_ranking": self.meta_ranking,
             }
             
             estados_jugadores.append(estado_personal)
@@ -394,35 +454,30 @@ class BosqueEnv:
                 dibujar_celda((j["x"], j["y"]), COLOR_JUGADOR)
 
         # ==========================================
-        # EFECTO VISUAL: NIEBLA DE GUERRA (Fase 3)
+        # EFECTO VISUAL: NIEBLA DE GUERRA DE 2 NIVELES (Fase 3)
         # ==========================================
         if hasattr(self, 'fase_juego') and self.fase_juego == 3:
+            exploradas_global = set().union(*self.exploradas_fase3) if self.exploradas_fase3 else set()
+
+            sombra_virgen = pygame.Surface((self.tamano_celda, self.tamano_celda))
+            sombra_virgen.set_alpha(240)  # Niebla nunca explorada (casi negro)
+            sombra_virgen.fill((0, 0, 0))
+
+            sombra_explorada = pygame.Surface((self.tamano_celda, self.tamano_celda))
+            sombra_explorada.set_alpha(140)  # Zona ya descubierta fuera del radio actual
+            sombra_explorada.fill((10, 15, 25))
+
             for y in range(self.filas):
                 for x in range(self.columnas):
-                    # Asumimos que la casilla está a oscuras por defecto
                     visible = False
-                    
-                    # Verificamos si la casilla está cerca de ALGÚN jugador que siga vivo
                     for jugador in self.jugadores:
                         if jugador["hp"] > 0:
-                            dist_x = abs(x - jugador["x"])
-                            dist_y = abs(y - jugador["y"])
-                            
-                            # El mismo radio de 2 casillas que le dimos al "cerebro" de la IA
-                            if dist_x <= 2 and dist_y <= 2:
+                            if abs(x - jugador["x"]) <= self.radio_niebla and abs(y - jugador["y"]) <= self.radio_niebla:
                                 visible = True
                                 break
-                    
-                    # Si no está en el campo de visión de nadie, dibujamos la sombra
+
                     if not visible:
-                        # Creamos un cuadrado negro del tamaño de la celda
-                        sombra = pygame.Surface((self.tamano_celda, self.tamano_celda))
-                        
-                        # set_alpha dicta la oscuridad (0 = invisible, 255 = negro absoluto)
-                        # 240 le da un efecto "claustrofóbico" súper oscuro pero no totalmente ciego para nosotros
-                        sombra.set_alpha(240) 
-                        sombra.fill((0, 0, 0))
-                        
+                        sombra = sombra_explorada if (x, y) in exploradas_global else sombra_virgen
                         self.pantalla.blit(sombra, (x * self.tamano_celda, y * self.tamano_celda))
 
         pygame.display.flip()

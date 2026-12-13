@@ -1,0 +1,41 @@
+{
+  "campeon": [
+    {
+      "puesto": 1,
+      "archivo": "cerebro_campeon_top1.pth",
+      "agente": 0,
+      "episodio": 99,
+      "puntuacion": 1517.5
+    },
+    {
+      "puesto": 2,
+      "archivo": "cerebro_campeon_top2.pth",
+      "agente": 1,
+      "episodio": 30,
+      "puntuacion": 1478.0
+    },
+    {
+      "puesto": 3,
+      "archivo": "cerebro_campeon_top3.pth",
+      "agente": 1,
+      "episodio": 49,
+      "puntuacion": 1438.0
+    }
+  ],
+  "elite": [
+    {
+      "puesto": 1,
+      "archivo": "cerebro_elite_top1.pth",
+      "agente": 1,
+      "episodio": 98,
+      "puntuacion": 1441.9
+    },
+    {
+      "puesto": 2,
+      "archivo": "cerebro_elite_top2.pth",
+      "agente": 0,
+      "episodio": 93,
+      "puntuacion": 1429.7
+    }
+  ]
+}

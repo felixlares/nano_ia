@@ -3,39 +3,39 @@
     {
       "puesto": 1,
       "archivo": "cerebro_campeon_top1.pth",
-      "agente": 0,
-      "episodio": 99,
-      "puntuacion": 1517.5
+      "agente": "h1",
+      "episodio": 75,
+      "puntuacion": 1543.0
     },
     {
       "puesto": 2,
       "archivo": "cerebro_campeon_top2.pth",
-      "agente": 1,
-      "episodio": 58,
-      "puntuacion": 1512.5
+      "agente": "h1",
+      "episodio": 65,
+      "puntuacion": 1506.0
     },
     {
       "puesto": 3,
       "archivo": "cerebro_campeon_top3.pth",
-      "agente": 0,
-      "episodio": 98,
-      "puntuacion": 1495.5
+      "agente": "h0",
+      "episodio": 90,
+      "puntuacion": 1494.0
     }
   ],
   "elite": [
     {
       "puesto": 1,
       "archivo": "cerebro_elite_top1.pth",
-      "agente": 1,
-      "episodio": 72,
-      "puntuacion": 1445.1
+      "agente": "h1",
+      "episodio": 45,
+      "puntuacion": 1392.7
     },
     {
       "puesto": 2,
       "archivo": "cerebro_elite_top2.pth",
-      "agente": 1,
-      "episodio": 98,
-      "puntuacion": 1441.9
+      "agente": "h0",
+      "episodio": 69,
+      "puntuacion": 1322.8
     }
   ]
 }

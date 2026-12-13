@@ -1,6 +1,8 @@
+from collections import deque
 import random
-import pygame
 import sys
+import numpy as np
+import pygame
 from entorno.sprites_bosque import BibliotecaSprites
 
 class BosqueEnv:
@@ -17,6 +19,7 @@ class BosqueEnv:
         # NUEVO: Control de tiempo máximo por partida para evitar bucles
         self.pasos_actuales = 0
         self.max_pasos = 400 # Límite de 400 movimientos por partida
+        self.capacidad_memoria = 400 # Memoria episódica completa de los 400 movimientos
         self.radio_niebla = 2
         self.recompensa_niebla = 0.5 # Premio por cada casilla nueva revelada en Fase 3
         self.recompensa_acercamiento = 1.5 # Reward shaping por acercarse/alejarse de la salida visible
@@ -34,6 +37,40 @@ class BosqueEnv:
         self.ultimas_recompensas_bestias = [0.0] * num_jugadores
         self.puntuaciones_bestias = [0.0] * num_jugadores
         self.exploradas_fase3 = [set() for _ in range(num_jugadores)]
+        self.historial_movs_heroes = []
+        self.visitas_heroes = []
+        self.ultimo_paso_heroes = []
+        self.historial_movs_bestias = []
+        self.visitas_bestias = []
+        self.ultimo_paso_bestias = []
+
+    def _inicializar_memoria_episodica(self):
+        """Reinicia la memoria de 400 movimientos para cada héroe y cada bestia al iniciar partida."""
+        self.historial_movs_heroes = [deque(maxlen=self.capacidad_memoria) for _ in range(self.num_jugadores)]
+        self.visitas_heroes = [np.zeros((self.filas, self.columnas), dtype=np.int16) for _ in range(self.num_jugadores)]
+        self.ultimo_paso_heroes = [np.full((self.filas, self.columnas), -1, dtype=np.int16) for _ in range(self.num_jugadores)]
+        for i, j in enumerate(self.jugadores):
+            self.visitas_heroes[i][j["y"], j["x"]] = 1
+            self.ultimo_paso_heroes[i][j["y"], j["x"]] = 0
+
+        num_bestias = len(self.criaturas)
+        self.historial_movs_bestias = [deque(maxlen=self.capacidad_memoria) for _ in range(num_bestias)]
+        self.visitas_bestias = [np.zeros((self.filas, self.columnas), dtype=np.int16) for _ in range(num_bestias)]
+        self.ultimo_paso_bestias = [np.full((self.filas, self.columnas), -1, dtype=np.int16) for _ in range(num_bestias)]
+        for b_idx, (bx, by) in enumerate(self.criaturas):
+            self.visitas_bestias[b_idx][by, bx] = 1
+            self.ultimo_paso_bestias[b_idx][by, bx] = 0
+
+    def _registrar_movimiento_memoria(self, es_bestia, idx, x, y, accion):
+        """Registra el movimiento (x, y, acción) en la memoria de 400 pasos del agente."""
+        if es_bestia:
+            self.historial_movs_bestias[idx].append((x, y, int(accion)))
+            self.visitas_bestias[idx][y, x] += 1
+            self.ultimo_paso_bestias[idx][y, x] = self.pasos_actuales
+        else:
+            self.historial_movs_heroes[idx].append((x, y, int(accion)))
+            self.visitas_heroes[idx][y, x] += 1
+            self.ultimo_paso_heroes[idx][y, x] = self.pasos_actuales
 
     def _celdas_en_vision(self, x, y):
         """Devuelve el conjunto de coordenadas visibles dentro del radio de niebla."""
@@ -141,6 +178,7 @@ class BosqueEnv:
         self.ultimas_recompensas_bestias = [0.0] * len(self.criaturas)
         self.puntuaciones_bestias = [0.0] * len(self.criaturas)
         self.exploradas_fase3 = [set() for _ in range(self.num_jugadores)]
+        self._inicializar_memoria_episodica()
 
         return self.obtener_estado()
 
@@ -242,6 +280,7 @@ class BosqueEnv:
 
             jugador["x"], jugador["y"] = self._mover_entidad(jugador["x"], jugador["y"], acciones[i])
             pos = (jugador["x"], jugador["y"])
+            self._registrar_movimiento_memoria(False, i, jugador["x"], jugador["y"], acciones[i])
             
             # --- NUEVO SISTEMA DE PREMIOS Y CASTIGOS ---
             # Si intentó moverse pero se quedó en el mismo sitio (chocó con pared o árbol)
@@ -318,6 +357,7 @@ class BosqueEnv:
                 else 0
             )
             nx, ny = self._mover_entidad(cx, cy, accion_b)
+            self._registrar_movimiento_memoria(True, b_idx, nx, ny, accion_b)
 
             # Castigo por chocar con árbol/borde o por paso del tiempo
             if nx == cx and ny == cy and accion_b != 4:
@@ -438,6 +478,11 @@ class BosqueEnv:
                 mapa[h["y"]][h["x"]] = 9
             mapa[by][bx] = 8
 
+            hist_b = self.historial_movs_bestias[b_idx]
+            ult_acc_b = (
+                hist_b[-1][2] if len(hist_b) >= 1 else -1,
+                hist_b[-2][2] if len(hist_b) >= 2 else -1,
+            )
             estados_bestias.append(
                 {
                     "mapa": mapa,
@@ -445,6 +490,12 @@ class BosqueEnv:
                     "fase_juego": self.fase_juego,
                     "num_heroes_total": self.num_jugadores,
                     "puntuacion_actual": self.puntuaciones_bestias[b_idx],
+                    "memoria_visitas": self.visitas_bestias[b_idx].copy(),
+                    "memoria_ultimo_paso": self.ultimo_paso_bestias[b_idx].copy(),
+                    "ultimas_acciones": ult_acc_b,
+                    "pasos_actuales": self.pasos_actuales,
+                    "max_pasos": self.max_pasos,
+                    "casillas_unicas": int(np.count_nonzero(self.visitas_bestias[b_idx])),
                 }
             )
 
@@ -507,7 +558,12 @@ class BosqueEnv:
                         if distancia_x > 2 or distancia_y > 2:
                             mapa[y][x] = -1 # -1 significa "Oscuridad/Desconocido" para la Red Neuronal
 
-            # 9. Empaquetar la matriz junto con las estadísticas personales
+            # 9. Empaquetar la matriz junto con las estadísticas personales y memoria de 400 pasos
+            hist_h = self.historial_movs_heroes[i]
+            ult_acc_h = (
+                hist_h[-1][2] if len(hist_h) >= 1 else -1,
+                hist_h[-2][2] if len(hist_h) >= 2 else -1,
+            )
             estado_personal = {
                 "mapa": mapa,             # Lo que la IA "ve"
                 "hp": jugador["hp"],      # Su vida actual
@@ -515,6 +571,12 @@ class BosqueEnv:
                 "exploradas_fase3": set(self.exploradas_fase3[i]) if self.fase_juego == 3 else set(),
                 "puntuacion_actual": jugador["puntuacion_actual"],
                 "meta_ranking": self.meta_ranking,
+                "memoria_visitas": self.visitas_heroes[i].copy(),
+                "memoria_ultimo_paso": self.ultimo_paso_heroes[i].copy(),
+                "ultimas_acciones": ult_acc_h,
+                "pasos_actuales": self.pasos_actuales,
+                "max_pasos": self.max_pasos,
+                "casillas_unicas": int(np.count_nonzero(self.visitas_heroes[i])),
             }
             
             estados_jugadores.append(estado_personal)

@@ -63,7 +63,7 @@ def entrenar_modo_rapido(episodios=50, mostrar_juego=False):
         agente.configurar_decaimiento(episodios)
 
     print(
-        f"🚀 Iniciando entrenamiento adversarial (Héroes vs Dragones b0/b1) por {episodios} episodios "
+        f"🚀 Iniciando entrenamiento adversarial (Héroes h0/h1 vs Dragones b0/b1) por {episodios} episodios "
         f"(decaimiento epsilon={agentes[0].decaimiento:.4f})...",
         flush=True,
     )
@@ -144,17 +144,18 @@ def entrenar_modo_rapido(episodios=50, mostrar_juego=False):
                 # Verificar si un héroe ganó las 3 fases para evaluar Top-3 Campeones y Top-2 Élites
                 if id_campeon is not None:
                     ganador_episodio = id_campeon
+                    nombre_campeon = agentes[id_campeon].id_agente
                     pts_campeon = puntuacion_total[id_campeon]
 
                     if tipo_bonus == "SUPERO_RECORD":
                         print(
-                            f"🔥 [Ep {episodio}] ¡Héroe {id_campeon} SUPERÓ el récord ({pts_campeon:.1f} > {record_actual:.1f})! "
+                            f"🔥 [Ep {episodio}] ¡Héroe {nombre_campeon} SUPERÓ el récord ({pts_campeon:.1f} > {record_actual:.1f})! "
                             f"Bonus DOBLE: +{bonus_ranking:.0f}",
                             flush=True,
                         )
                     elif tipo_bonus == "EMPATO_RANKING":
                         print(
-                            f"✨ [Ep {episodio}] ¡Héroe {id_campeon} empató/igualó el ranking ({pts_campeon:.1f} pts)! "
+                            f"✨ [Ep {episodio}] ¡Héroe {nombre_campeon} empató/igualó el ranking ({pts_campeon:.1f} pts)! "
                             f"Bonus: +{bonus_ranking:.0f}",
                             flush=True,
                         )
@@ -165,7 +166,7 @@ def entrenar_modo_rapido(episodios=50, mostrar_juego=False):
                     if entro_camp:
                         print(
                             f"🏆 [Ep {episodio}] ¡Nuevo CAMPEÓN Top #{puesto_camp}! "
-                            f"(Héroe {id_campeon}, {pts_campeon:.1f} pts)",
+                            f"(Héroe {nombre_campeon}, {pts_campeon:.1f} pts)",
                             flush=True,
                         )
 
@@ -184,7 +185,7 @@ def entrenar_modo_rapido(episodios=50, mostrar_juego=False):
                     if entro_elite:
                         print(
                             f"⭐ [Ep {episodio}] ¡Nuevo ÉLITE Top #{puesto_elite}! "
-                            f"(Héroe {id_campeon}, media solitario {media_elite:.1f} pts)",
+                            f"(Héroe {nombre_campeon}, media solitario {media_elite:.1f} pts)",
                             flush=True,
                         )
 
@@ -219,17 +220,17 @@ def entrenar_modo_rapido(episodios=50, mostrar_juego=False):
                 flush=True,
             )
 
-            # Guardado periódico de héroes y bestias cada 25 episodios
+            # Guardado periódico de héroes (h0/h1) y bestias (b0/b1) cada 25 episodios
             if episodio % 25 == 0 or episodio == episodios:
                 for agente in agentes + bestias:
                     agente.guardar_memoria()
-                print(f"💾 [Episodio {episodio}/{episodios}] Cerebros final (héroes + b0/b1) actualizados.", flush=True)
+                print(f"💾 [Episodio {episodio}/{episodios}] Cerebros final (h0/h1 + b0/b1) actualizados.", flush=True)
 
     except KeyboardInterrupt:
         print(f"\n[!] Entrenamiento interrumpido manualmente en el episodio {episodio_actual}.")
 
-    # Guardado final garantizado (héroes + bestias b0/b1)
-    print(f"💾 Guardando cerebros finales (héroes y bestias b0/b1) tras {episodio_actual} episodios...")
+    # Guardado final garantizado (héroes h0/h1 + bestias b0/b1)
+    print(f"💾 Guardando cerebros finales (h0/h1 y b0/b1) tras {episodio_actual} episodios...")
     for agente in agentes + bestias:
         agente.guardar_memoria()
 

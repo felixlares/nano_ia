@@ -13,8 +13,77 @@ import torch.nn.functional as F
 import torch.optim as optim
 
 
-NUM_CARACTERISTICAS = 172  # 47 características globales/relativas (incl. niebla y ranking) + 125 parche local 5x5
-NUM_CARACTERISTICAS_BESTIA = 160  # 35 características de caza/coordinación + 125 parche local 5x5
+NUM_CARACTERISTICAS_MEMORIA = 70  # Memoria episódica de 400 movimientos (50 parche 5x5 + 8 direccionales + 12 secuencia)
+NUM_CARACTERISTICAS = 172 + NUM_CARACTERISTICAS_MEMORIA        # 242 entradas para Héroes (h0, h1)
+NUM_CARACTERISTICAS_BESTIA = 160 + NUM_CARACTERISTICAS_MEMORIA # 230 entradas para Dragones (b0, b1)
+
+
+def _extraer_memoria_400(estado, y, x, filas, columnas):
+    """
+    Extrae 70 características normalizadas [0, 1] a partir de la memoria episódica
+    completa de los 400 movimientos del agente (sin imponer reglas externas):
+      - Parche local 5x5 de frecuencia de visitas (25) y recencia de pasos (25)
+      - Visitas inmediatas en Arriba/Abajo/Izq/Der (4)
+      - Densidad ya visitada en cuadrantes Norte/Sur/Oeste/Este (4)
+      - Última y penúltima acción en one-hot (10)
+      - Ratio de casillas únicas y progreso de la partida pasos/400 (2)
+    """
+    visitas = estado.get("memoria_visitas")
+    ultimo_paso = estado.get("memoria_ultimo_paso")
+    pasos = max(0, int(estado.get("pasos_actuales", 0)))
+    max_pasos = max(1.0, float(estado.get("max_pasos", 400)))
+
+    if visitas is None or ultimo_paso is None:
+        return np.zeros(NUM_CARACTERISTICAS_MEMORIA, dtype=np.float32)
+
+    visitas = np.asarray(visitas, dtype=np.float32)
+    ultimo_paso = np.asarray(ultimo_paso, dtype=np.float32)
+
+    # 1. Parche local 5x5 de visitas y recencia (25 + 25 = 50)
+    vis_pad = np.pad(visitas, pad_width=2, mode="constant", constant_values=0.0)
+    ult_pad = np.pad(ultimo_paso, pad_width=2, mode="constant", constant_values=-1.0)
+    parche_vis = np.clip(vis_pad[y : y + 5, x : x + 5] / 10.0, 0.0, 1.0).reshape(-1)
+    parche_ult_raw = ult_pad[y : y + 5, x : x + 5]
+    parche_rec = np.where(
+        parche_ult_raw >= 0.0,
+        np.clip(1.0 - (float(pasos) - parche_ult_raw) / max_pasos, 0.0, 1.0),
+        0.0,
+    ).astype(np.float32).reshape(-1)
+
+    # 2. Visitas inmediatas en las 4 direcciones cardinales (4)
+    def vis_en(nx, ny):
+        if nx < 0 or nx >= columnas or ny < 0 or ny >= filas:
+            return 1.0
+        return float(min(visitas[ny, nx], 10.0) / 10.0)
+
+    vis_card = np.array(
+        [vis_en(x, y - 1), vis_en(x, y + 1), vis_en(x - 1, y), vis_en(x + 1, y)],
+        dtype=np.float32,
+    )
+
+    # 3. Proporción de casillas ya visitadas en cada mitad del mapa respecto al agente (4)
+    visitadas_bin = (visitas > 0.0)
+    norte = float(visitadas_bin[:y, :].mean()) if y > 0 else 1.0
+    sur = float(visitadas_bin[y + 1 :, :].mean()) if y + 1 < filas else 1.0
+    oeste = float(visitadas_bin[:, :x].mean()) if x > 0 else 1.0
+    este = float(visitadas_bin[:, x + 1 :].mean()) if x + 1 < columnas else 1.0
+    dens_cuadrantes = np.array([norte, sur, oeste, este], dtype=np.float32)
+
+    # 4. Últimas 2 acciones ejecutadas en one-hot (5 + 5 = 10)
+    ult_acc = estado.get("ultimas_acciones", (-1, -1))
+    acc_oh = np.zeros(10, dtype=np.float32)
+    if 0 <= ult_acc[0] <= 4:
+        acc_oh[ult_acc[0]] = 1.0
+    if 0 <= ult_acc[1] <= 4:
+        acc_oh[5 + ult_acc[1]] = 1.0
+
+    # 5. Ratio de casillas únicas y progreso de la partida (2)
+    unicas = float(estado.get("casillas_unicas", int(np.count_nonzero(visitadas_bin))))
+    ratio_unicas = float(np.clip(unicas / float(pasos + 1), 0.0, 1.0))
+    progreso = float(np.clip(float(pasos) / max_pasos, 0.0, 1.0))
+    resumen = np.array([ratio_unicas, progreso], dtype=np.float32)
+
+    return np.concatenate((parche_vis, parche_rec, vis_card, dens_cuadrantes, acc_oh, resumen))
 
 
 def extraer_caracteristicas(estado):
@@ -174,7 +243,8 @@ def extraer_caracteristicas(estado):
         axis=0,
     ).astype(np.float32).reshape(-1)
 
-    return np.concatenate((globales, canales_locales))
+    memoria_400 = _extraer_memoria_400(estado, y, x, filas, columnas)
+    return np.concatenate((globales, canales_locales, memoria_400))
 
 
 def extraer_caracteristicas_bestia(estado_bestia):
@@ -302,15 +372,16 @@ def extraer_caracteristicas_bestia(estado_bestia):
         axis=0,
     ).astype(np.float32).reshape(-1)
 
-    return np.concatenate((globales, canales_locales))
+    memoria_400 = _extraer_memoria_400(estado_bestia, y, x, filas, columnas)
+    return np.concatenate((globales, canales_locales, memoria_400))
 
 
 class RedNeuronalNano(nn.Module):
     def __init__(self, num_entradas=NUM_CARACTERISTICAS, num_acciones=5):
         super(RedNeuronalNano, self).__init__()
 
-        self.capa_entrada = nn.Linear(num_entradas, 128)
-        self.capa_oculta_1 = nn.Linear(128, 128)
+        self.capa_entrada = nn.Linear(num_entradas, 256)
+        self.capa_oculta_1 = nn.Linear(256, 128)
         self.capa_oculta_2 = nn.Linear(128, 64)
         self.capa_salida = nn.Linear(64, num_acciones)
 
@@ -323,8 +394,11 @@ class RedNeuronalNano(nn.Module):
 
 
 class AgenteIA:
-    def __init__(self, id_agente, reiniciar_historial=False, num_entradas=NUM_CARACTERISTICAS, prefijo="agente"):
-        self.id_agente = id_agente
+    def __init__(self, id_agente, reiniciar_historial=False, num_entradas=NUM_CARACTERISTICAS, prefijo="heroe"):
+        if isinstance(id_agente, int) and prefijo == "heroe":
+            self.id_agente = f"h{id_agente}"
+        else:
+            self.id_agente = str(id_agente)
         self.prefijo = prefijo
         self.red = RedNeuronalNano(num_entradas=num_entradas)
 
@@ -367,7 +441,7 @@ class AgenteIA:
         return extraer_caracteristicas(estado)
 
     def _nombre_archivo_final(self):
-        return f"cerebro_{self.prefijo}{self.id_agente}_final.pth"
+        return f"cerebro_{self.prefijo}_{self.id_agente}_final.pth"
 
     def iniciar_nuevo_historial(self):
         """Crea o limpia el archivo CSV del agente para una nueva sesión de entrenamiento."""
@@ -627,7 +701,7 @@ class GestorHallOfFame:
         torch.save(agente.red.state_dict(), ruta_nuevo_tmp)
 
         nueva_entrada = {
-            "agente": int(agente.id_agente),
+            "agente": str(agente.id_agente),
             "episodio": int(episodio),
             "puntuacion": puntuacion,
             "_ruta_origen": ruta_nuevo_tmp,

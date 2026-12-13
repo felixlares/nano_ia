@@ -4,7 +4,7 @@ Un entorno de aprendizaje por refuerzo (Reinforcement Learning) ligero creado en
 
 ## 🎮 Reglas del Entorno
 
-* **Objetivo (Sistema de 3 Fases):** Las IAs deben llegar a la salida (puerta dorada) antes de que se acabe el tiempo (400 turnos).
+* **Objetivo de los Héroes (`h0` y `h1` — Sistema de 3 Fases):** Los héroes (`cerebro_heroe_h0_final.pth`, `cerebro_heroe_h1_final.pth`) deben llegar a la salida (portal dorado) antes de que se acabe el tiempo (400 turnos).
   * **Fase 1 → Fase 2:** Al llegar a la salida (+100 pts), se regeneran las frutas y las puertas de entrada y salida se intercambian.
   * **Fase 2 → Fase 3:** Al llegar nuevamente (+200 pts), las puertas se intercambian otra vez y se activa la **niebla de guerra** (visión limitada a un radio de 2 casillas alrededor de cada IA). Descubrir casillas nuevas de niebla otorga `+0.5 pts` por casilla (una sola vez por jugador) y en pantalla se distingue entre zona visible, zona ya explorada y niebla virgen.
   * **Victoria (Fase 3):** Al alcanzar la salida en la fase final (+1000 pts), la IA gana la partida.
@@ -63,55 +63,21 @@ nano_ia/
    ```
 
 4. Ejecuta el modo que prefieras:
-   * **Ver demostración con cerebros entrenados:**
+   * **Ver demostración con cerebros entrenados (y comparar modelos):**
      ```bash
-     python main.py
+     python main.py                        # Usa los 4 *_final.pth
+     python main.py --listar               # Muestra el Hall of Fame y los .pth disponibles
+     python main.py --menu                 # Menú interactivo para elegir h0, h1, b0 y b1
+     python main.py --h0 top1 --h1 elite1  # Compara Campeón Top #1 vs Élite Top #1
      ```
    * **Entrenar las Nano IAs:**
      ```bash
      python main_entrenamiento_1_noche_y_medio_dia.py
      ```
-   * **Graficar el progreso de aprendizaje:**
+   * **Graficar el progreso de aprendizaje (`h0`, `h1`, `b0` o `b1`):**
      ```bash
-     python graficar_progreso.py
-     ```
-   * **Probar simulación aleatoria (sin IA):**
-     ```bash
-     python main_random_no_ia.py
-     ```
-
-## 📄 Licencia
-
-Este proyecto está distribuido bajo la **Licencia MIT**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
-
-   ```
-
-2. Crea y activa un entorno virtual:
-   ```bash
-   python -m venv venv
-   # En Windows (PowerShell):
-   .\venv\Scripts\Activate.ps1
-   # En Linux / macOS:
-   source venv/bin/activate
-   ```
-
-3. Instala las dependencias:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. Ejecuta el modo que prefieras:
-   * **Ver demostración con cerebros entrenados:**
-     ```bash
-     python main.py
-     ```
-   * **Entrenar las Nano IAs:**
-     ```bash
-     python main_entrenamiento_1_noche_y_medio_dia.py
-     ```
-   * **Graficar el progreso de aprendizaje:**
-     ```bash
-     python graficar_progreso.py
+     python graficar_progreso.py h0
+     python graficar_progreso.py b0
      ```
    * **Probar simulación aleatoria (sin IA):**
      ```bash

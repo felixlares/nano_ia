@@ -3,10 +3,11 @@ import {
   CargadorCerebros,
   extraerCaracteristicasHeroe,
   extraerCaracteristicasBestia,
-} from "./bosque_engine.js?v=3";
-import { SpritesWeb } from "./sprites_web.js?v=3";
+} from "./bosque_engine.js?v=4";
+import { SpritesWeb } from "./sprites_web.js?v=4";
 
-const APP_VERSION = "2026.12.13-v3";
+const APP_VERSION = "2026.12.13-v4";
+const URL_PUBLICA = "https://felixlares.github.io/nano_ia/";
 
 const TAM = 24;
 const canvas = document.getElementById("bosqueCanvas");
@@ -49,6 +50,8 @@ const ui = {
   bannerTitulo: document.getElementById("bannerTitulo"),
   bannerSub: document.getElementById("bannerSub"),
   btnBannerReiniciar: document.getElementById("btnBannerReiniciar"),
+  btnBannerWhatsApp: document.getElementById("btnBannerWhatsApp"),
+  btnCompartirWA: document.getElementById("btnCompartirWA"),
   estadoCarga: document.getElementById("estadoCarga"),
 };
 
@@ -357,7 +360,20 @@ async function recargarRed(slot, idCerebro) {
   ui.estadoCarga.textContent = `Cargando ${slot.toUpperCase()}...`;
   estadoApp.selecciones[slot] = idCerebro;
   estadoApp.redes[slot] = await cargador.obtenerRed(idCerebro);
-  ui.estadoCarga.textContent = `v3 · 100% local en tu dispositivo`;
+  ui.estadoCarga.textContent = `v4 · 100% local en tu dispositivo`;
+}
+
+function compartirPorWhatsApp() {
+  let texto = `🌲 ¡Mira Nano IA: El Bosque! Héroes vs Dragones IA (Double DQN) jugando en vivo desde el celular:\n${URL_PUBLICA}`;
+  if (sim.juegoTerminado) {
+    if (sim.ganadorBando === "heroes" && estadoApp.modo === "jugar" && sim.ganadorId === 0) {
+      const pts = Math.round(sim.jugadores[0].puntuacionActual);
+      texto = `🏆 ¡Logré escapar de los Dragones IA en Nano IA: El Bosque con ${pts} pts en ${sim.pasosActuales} turnos! ¿Puedes superarme?\n${URL_PUBLICA}`;
+    } else if (sim.ganadorBando === "bestias" && estadoApp.modo === "jugar") {
+      texto = `🐉 ¡Los Dragones IA (b0 y b1) me acorralaron en Nano IA: El Bosque! Intenta escapar tú en tu celular:\n${URL_PUBLICA}`;
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
 }
 
 function poblarSelect(selectEl, lista, valorInicial) {
@@ -540,6 +556,8 @@ async function iniciar() {
     ui.btnModoJugar.addEventListener("click", () => cambiarModo("jugar"));
     ui.btnReiniciar.addEventListener("click", reiniciarPartida);
     ui.btnBannerReiniciar.addEventListener("click", reiniciarPartida);
+    ui.btnCompartirWA.addEventListener("click", compartirPorWhatsApp);
+    ui.btnBannerWhatsApp.addEventListener("click", compartirPorWhatsApp);
 
     ui.btnPausa.addEventListener("click", () => {
       estadoApp.pausado = !estadoApp.pausado;

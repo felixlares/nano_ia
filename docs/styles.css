@@ -298,6 +298,26 @@ html, body {
   border-color: var(--gold);
 }
 
+.btn-wa {
+  background: #1f7a44;
+  color: #f4fff8;
+  border-color: #2ea35c;
+  flex: 0 0 auto;
+  padding-left: 11px;
+  padding-right: 11px;
+}
+
+.banner-btns {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.banner-btns .btn {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+}
+
 /* Panel selector de cerebros (flotante o compacto) */
 .panel-cerebros {
   background: var(--card);

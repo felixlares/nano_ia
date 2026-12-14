@@ -46,19 +46,31 @@ const ui = {
 const estadoApp = {
   modo: "ia", // "ia" | "jugar"
   pausado: false,
-  velocidadIdx: 0, // 0: 1x (8 fps), 1: 2x (15 fps), 2: 4x (30 fps)
-  velocidades: [
+  velocidadIdx: 0,
+  velocidadesIA: [
     { label: "1x", ms: 125 },
     { label: "2x", ms: 65 },
     { label: "4x", ms: 32 },
   ],
+  velocidadesJugar: [
+    { label: "1x", ms: 260 },
+    { label: "2x", ms: 170 },
+    { label: "4x", ms: 110 },
+  ],
   frameRender: 0,
   redes: { h0: null, h1: null, b0: null, b1: null },
   selecciones: { h0: "", h1: "", b0: "", b1: "" },
+  colaAccionesH0: [],
+  accionMantenerH0: null,
+  pasosUsuario: 0,
   timerLoop: null,
   timerAutoReset: null,
-  holdTimer: null,
 };
+
+function obtenerVelocidadActual() {
+  const tabla = estadoApp.modo === "jugar" ? estadoApp.velocidadesJugar : estadoApp.velocidadesIA;
+  return tabla[estadoApp.velocidadIdx];
+}
 
 function renderizarCorazones(hp) {
   if (hp <= 0) return '<span class="ko">CAÍDO</span>';
@@ -68,7 +80,10 @@ function renderizarCorazones(hp) {
 function actualizarHUD() {
   ui.faseBadge.textContent = sim.faseJuego === 3 ? "FASE 3/3 · NIEBLA" : `FASE ${sim.faseJuego}/3`;
   ui.faseBadge.classList.toggle("fase-niebla", sim.faseJuego === 3);
-  ui.turnosTxt.textContent = `${sim.pasosActuales}/${sim.maxPasos}`;
+  ui.turnosTxt.textContent =
+    estadoApp.modo === "jugar"
+      ? `${sim.pasosActuales}/${sim.maxPasos} · Movs:${estadoApp.pasosUsuario}`
+      : `${sim.pasosActuales}/${sim.maxPasos}`;
   if (sim.metaRanking > 0) {
     ui.recordTxt.textContent = `🏆 ${Math.round(sim.metaRanking)}`;
   }
@@ -227,18 +242,29 @@ function mostrarFinPartida() {
   }
 }
 
-function avanzarTurno(accionManualH0 = null) {
+function avanzarTurno() {
   if (sim.juegoTerminado) return;
 
   const estadosH = sim.obtenerEstadosHeroes();
   const estadosB = sim.obtenerEstadosBestias();
 
-  const accH0 =
-    estadoApp.modo === "jugar"
-      ? sim.jugadores[0].hp > 0
-        ? accionManualH0 ?? 4
-        : 4
-      : decidirAccionHeroe(0, estadosH);
+  let accH0;
+  if (estadoApp.modo === "jugar") {
+    if (sim.jugadores[0].hp > 0) {
+      if (estadoApp.colaAccionesH0.length > 0) {
+        accH0 = estadoApp.colaAccionesH0.shift();
+      } else if (estadoApp.accionMantenerH0 !== null) {
+        accH0 = estadoApp.accionMantenerH0;
+      } else {
+        accH0 = 4; // Si el usuario no se mueve, se queda quieto pero el reloj y las IAs continúan
+      }
+      if (accH0 !== 4) estadoApp.pasosUsuario += 1;
+    } else {
+      accH0 = 4;
+    }
+  } else {
+    accH0 = decidirAccionHeroe(0, estadosH);
+  }
 
   const accH1 = decidirAccionHeroe(1, estadosH);
   const accB0 = decidirAccionBestia(0, estadosB);
@@ -248,10 +274,8 @@ function avanzarTurno(accionManualH0 = null) {
   dibujarBosque();
 
   if (terminado) {
+    detenerBucle();
     mostrarFinPartida();
-  } else if (estadoApp.modo === "jugar" && sim.jugadores[0].hp <= 0) {
-    // Si el jugador humano cayó pero H1 sigue vivo, continuar la partida en automático hasta el final
-    programarBucle();
   }
 }
 
@@ -265,13 +289,9 @@ function detenerBucle() {
 
 function programarBucle() {
   detenerBucle();
-  if (estadoApp.pausado) return;
+  if (estadoApp.pausado || sim.juegoTerminado) return;
 
-  const debeCorrerAuto =
-    estadoApp.modo === "ia" || (estadoApp.modo === "jugar" && sim.jugadores[0].hp <= 0);
-  if (!debeCorrerAuto) return;
-
-  const ms = estadoApp.velocidades[estadoApp.velocidadIdx].ms;
+  const { ms } = obtenerVelocidadActual();
   estadoApp.timerLoop = setInterval(() => {
     if (!sim.juegoTerminado && !estadoApp.pausado) {
       avanzarTurno();
@@ -281,6 +301,9 @@ function programarBucle() {
 
 function reiniciarPartida() {
   clearTimeout(estadoApp.timerAutoReset);
+  estadoApp.colaAccionesH0 = [];
+  estadoApp.accionMantenerH0 = null;
+  estadoApp.pasosUsuario = 0;
   ui.bannerOverlay.classList.add("oculto");
   sim.reset(cargador.catalogo?.record_top1 || 0);
   dibujarBosque();
@@ -290,12 +313,12 @@ function reiniciarPartida() {
 function cambiarModo(nuevoModo) {
   estadoApp.modo = nuevoModo;
   estadoApp.pausado = false;
+  estadoApp.colaAccionesH0 = [];
+  estadoApp.accionMantenerH0 = null;
   ui.btnPausa.textContent = "⏸️ Pausar";
   ui.btnModoIA.classList.toggle("activo", nuevoModo === "ia");
   ui.btnModoJugar.classList.toggle("activo", nuevoModo === "jugar");
   ui.dpadZona.classList.toggle("oculto", nuevoModo !== "jugar");
-  ui.btnPausa.classList.toggle("oculto", nuevoModo === "jugar");
-  ui.btnVelocidad.classList.toggle("oculto", nuevoModo === "jugar");
   ui.selH0.disabled = nuevoModo === "jugar";
   reiniciarPartida();
 }
@@ -326,34 +349,31 @@ function poblarSelect(selectEl, lista, valorInicial) {
 }
 
 function configurarControlesTactilesYTeclado() {
-  // D-Pad con soporte táctil y mantener presionado
-  const botonesDpad = document.querySelectorAll("[data-acc]");
-  const detenerHold = () => {
-    if (estadoApp.holdTimer) {
-      clearInterval(estadoApp.holdTimer);
-      estadoApp.holdTimer = null;
+  const encolarAccion = (acc) => {
+    if (estadoApp.modo !== "jugar" || sim.juegoTerminado || sim.jugadores[0].hp <= 0) return;
+    if (estadoApp.colaAccionesH0.length < 2) {
+      estadoApp.colaAccionesH0.push(acc);
+    } else {
+      estadoApp.colaAccionesH0[1] = acc;
     }
   };
 
+  // D-Pad táctil: toque rápido se encola y mantener presionado mueve continuamente en cada tick
+  const botonesDpad = document.querySelectorAll("[data-acc]");
   botonesDpad.forEach((btn) => {
     const acc = Number(btn.dataset.acc);
     const iniciar = (ev) => {
       ev.preventDefault();
-      if (estadoApp.modo !== "jugar" || sim.juegoTerminado || sim.jugadores[0].hp <= 0) return;
-      avanzarTurno(acc);
-      detenerHold();
-      estadoApp.holdTimer = setInterval(() => {
-        if (estadoApp.modo === "jugar" && !sim.juegoTerminado && sim.jugadores[0].hp > 0) {
-          avanzarTurno(acc);
-        } else {
-          detenerHold();
-        }
-      }, 150);
+      estadoApp.accionMantenerH0 = acc;
+      encolarAccion(acc);
+    };
+    const soltar = () => {
+      if (estadoApp.accionMantenerH0 === acc) estadoApp.accionMantenerH0 = null;
     };
     btn.addEventListener("pointerdown", iniciar);
-    btn.addEventListener("pointerup", detenerHold);
-    btn.addEventListener("pointerleave", detenerHold);
-    btn.addEventListener("pointercancel", detenerHold);
+    btn.addEventListener("pointerup", soltar);
+    btn.addEventListener("pointerleave", soltar);
+    btn.addEventListener("pointercancel", soltar);
   });
 
   // Gestos Swipe sobre el canvas en celular
@@ -371,18 +391,18 @@ function configurarControlesTactilesYTeclado() {
   canvas.addEventListener(
     "touchend",
     (e) => {
-      if (estadoApp.modo !== "jugar" || sim.juegoTerminado || sim.jugadores[0].hp <= 0) return;
+      if (estadoApp.modo !== "jugar") return;
       const t = e.changedTouches[0];
       const dx = t.clientX - touchStartX;
       const dy = t.clientY - touchStartY;
       if (Math.hypot(dx, dy) < 22) return;
-      if (Math.abs(dx) > Math.abs(dy)) avanzarTurno(dx > 0 ? 3 : 2);
-      else avanzarTurno(dy > 0 ? 1 : 0);
+      if (Math.abs(dx) > Math.abs(dy)) encolarAccion(dx > 0 ? 3 : 2);
+      else encolarAccion(dy > 0 ? 1 : 0);
     },
     { passive: true }
   );
 
-  // Teclado en PC (WASD / Flechas / Espacio)
+  // Teclado en PC (WASD / Flechas / Espacio) con soporte de mantener tecla presionada
   const mapaTeclas = {
     ArrowUp: 0, w: 0, W: 0,
     ArrowDown: 1, s: 1, S: 1,
@@ -394,7 +414,14 @@ function configurarControlesTactilesYTeclado() {
     if (estadoApp.modo !== "jugar") return;
     if (e.key in mapaTeclas) {
       e.preventDefault();
-      if (!sim.juegoTerminado && sim.jugadores[0].hp > 0) avanzarTurno(mapaTeclas[e.key]);
+      const acc = mapaTeclas[e.key];
+      estadoApp.accionMantenerH0 = acc;
+      if (!e.repeat) encolarAccion(acc);
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.key in mapaTeclas && estadoApp.accionMantenerH0 === mapaTeclas[e.key]) {
+      estadoApp.accionMantenerH0 = null;
     }
   });
 }
@@ -442,8 +469,8 @@ async function iniciar() {
     });
 
     ui.btnVelocidad.addEventListener("click", () => {
-      estadoApp.velocidadIdx = (estadoApp.velocidadIdx + 1) % estadoApp.velocidades.length;
-      ui.btnVelocidad.textContent = `⚡ ${estadoApp.velocidades[estadoApp.velocidadIdx].label}`;
+      estadoApp.velocidadIdx = (estadoApp.velocidadIdx + 1) % estadoApp.velocidadesIA.length;
+      ui.btnVelocidad.textContent = `⚡ ${obtenerVelocidadActual().label}`;
       programarBucle();
     });
 

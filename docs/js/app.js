@@ -3,10 +3,11 @@ import {
   CargadorCerebros,
   extraerCaracteristicasHeroe,
   extraerCaracteristicasBestia,
-} from "./bosque_engine.js?v=4";
-import { SpritesWeb } from "./sprites_web.js?v=4";
+} from "./bosque_engine.js?v=5";
+import { SpritesWeb } from "./sprites_web.js?v=5";
+import { AudioBosque } from "./audio_bosque.js?v=5";
 
-const APP_VERSION = "2026.12.13-v4";
+const APP_VERSION = "2026.12.13-v5";
 const URL_PUBLICA = "https://felixlares.github.io/nano_ia/";
 
 const TAM = 24;
@@ -17,6 +18,7 @@ ctx.imageSmoothingEnabled = false;
 const sprites = new SpritesWeb(TAM);
 const sim = new BosqueSim(2);
 const cargador = new CargadorCerebros("cerebros");
+const audio = new AudioBosque();
 
 const ui = {
   faseBadge: document.getElementById("faseBadge"),
@@ -52,6 +54,7 @@ const ui = {
   btnBannerReiniciar: document.getElementById("btnBannerReiniciar"),
   btnBannerWhatsApp: document.getElementById("btnBannerWhatsApp"),
   btnCompartirWA: document.getElementById("btnCompartirWA"),
+  btnAudio: document.getElementById("btnAudio"),
   estadoCarga: document.getElementById("estadoCarga"),
 };
 
@@ -254,6 +257,21 @@ function mostrarFinPartida() {
   }
 }
 
+function reproducirEventosPaso() {
+  const evs = sim.eventosUltimoPaso || [];
+  if (evs.length === 0) return;
+
+  if (evs.includes("fruta")) audio.sonidoFruta();
+  if (evs.includes("cambio_fase")) audio.sonidoDescubrimiento();
+  if (evs.includes("entrada_niebla")) audio.establecerMusica("terror");
+  if (evs.includes("muerte_dragon")) {
+    audio.sonidoRugidoDragon();
+  } else if (evs.includes("mordida_dragon")) {
+    audio.sonidoMordidaDragon();
+  }
+  if (evs.includes("victoria_heroes")) audio.sonidoVictoria();
+}
+
 function avanzarTurno() {
   if (sim.juegoTerminado) return;
 
@@ -283,6 +301,7 @@ function avanzarTurno() {
   const accB1 = decidirAccionBestia(1, estadosB);
 
   const terminado = sim.step([accH0, accH1], [accB0, accB1]);
+  reproducirEventosPaso();
   dibujarBosque();
 
   if (terminado) {
@@ -318,6 +337,7 @@ function reiniciarPartida() {
   estadoApp.pasosUsuario = 0;
   ui.bannerOverlay.classList.add("oculto");
   sim.reset(cargador.catalogo?.record_top1 || 0);
+  audio.establecerMusica("leyenda");
   dibujarBosque();
   programarBucle();
 }
@@ -360,7 +380,7 @@ async function recargarRed(slot, idCerebro) {
   ui.estadoCarga.textContent = `Cargando ${slot.toUpperCase()}...`;
   estadoApp.selecciones[slot] = idCerebro;
   estadoApp.redes[slot] = await cargador.obtenerRed(idCerebro);
-  ui.estadoCarga.textContent = `v4 · 100% local en tu dispositivo`;
+  ui.estadoCarga.textContent = `v5 · 100% local · Toca la pantalla para activar sonido`;
 }
 
 function compartirPorWhatsApp() {
@@ -520,8 +540,25 @@ async function iniciar() {
   try {
     if (await verificarActualizacionAutomatica()) return;
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") verificarActualizacionAutomatica();
+      if (document.visibilityState === "visible") {
+        verificarActualizacionAutomatica();
+        audio.reanudar();
+      } else {
+        audio.suspender();
+      }
     });
+
+    // Desbloquear Web Audio en el primer toque o tecla (requisito de Safari/Chrome móvil)
+    const desbloquearUnaVez = () => {
+      audio.desbloquear(sim.faseJuego === 3 ? "terror" : "leyenda");
+      ui.estadoCarga.textContent = audio.habilitado
+        ? "v5 · Audio activo 🔊 · 100% local"
+        : "v5 · Audio silenciado 🔇 · 100% local";
+      window.removeEventListener("pointerdown", desbloquearUnaVez);
+      window.removeEventListener("keydown", desbloquearUnaVez);
+    };
+    window.addEventListener("pointerdown", desbloquearUnaVez, { passive: true });
+    window.addEventListener("keydown", desbloquearUnaVez, { passive: true });
 
     ui.estadoCarga.textContent = "Cargando catálogo de cerebros...";
     const cat = await cargador.cargarCatalogo();
@@ -558,6 +595,13 @@ async function iniciar() {
     ui.btnBannerReiniciar.addEventListener("click", reiniciarPartida);
     ui.btnCompartirWA.addEventListener("click", compartirPorWhatsApp);
     ui.btnBannerWhatsApp.addEventListener("click", compartirPorWhatsApp);
+    ui.btnAudio.addEventListener("click", () => {
+      const activo = audio.alternarAudio(sim.faseJuego === 3 ? "terror" : "leyenda");
+      ui.btnAudio.textContent = activo ? "🔊" : "🔇";
+      ui.estadoCarga.textContent = activo
+        ? "v5 · Audio activo 🔊 · 100% local"
+        : "v5 · Audio silenciado 🔇 · 100% local";
+    });
 
     ui.btnPausa.addEventListener("click", () => {
       estadoApp.pausado = !estadoApp.pausado;

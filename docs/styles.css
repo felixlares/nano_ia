@@ -298,6 +298,12 @@ html, body {
   border-color: var(--gold);
 }
 
+.btn-icon {
+  flex: 0 0 auto;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
 .btn-wa {
   background: #1f7a44;
   color: #f4fff8;

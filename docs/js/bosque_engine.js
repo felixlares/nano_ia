@@ -546,11 +546,13 @@ export class BosqueSim {
     this.ganadorId = null;
     this.ganadorBando = null;
     this.flashAlerta = 0;
+    this.eventosUltimoPaso = [];
     this.exploradasFase3 = this.jugadores.map(() => new Set());
     this._inicializarMemoria();
   }
 
   step(acciones, accionesBestias) {
+    this.eventosUltimoPaso = [];
     if (this.juegoTerminado) return true;
     this.pasosActuales += 1;
 
@@ -590,6 +592,7 @@ export class BosqueSim {
         j.frutasComidas += 1;
         this.frutas.splice(fIdx, 1);
         recH[i] += 20;
+        this.eventosUltimoPaso.push("fruta");
       }
 
       if (this.faseJuego === 3) {
@@ -614,6 +617,7 @@ export class BosqueSim {
           this.salida = tmp;
           this.faseJuego = 2;
           faseCambiada = true;
+          this.eventosUltimoPaso.push("cambio_fase");
         } else if (this.faseJuego === 2) {
           recH[i] += 200;
           const tmp = this.entrada;
@@ -622,11 +626,14 @@ export class BosqueSim {
           this.faseJuego = 3;
           this._inicializarExploracionFase3();
           faseCambiada = true;
+          this.eventosUltimoPaso.push("cambio_fase");
+          this.eventosUltimoPaso.push("entrada_niebla");
         } else if (this.faseJuego === 3) {
           recH[i] += 1000;
           this.ganadorId = i;
           this.ganadorBando = "heroes";
           this.juegoTerminado = true;
+          this.eventosUltimoPaso.push("victoria_heroes");
           for (let b = 0; b < recB.length; b++) recB[b] -= 200;
           return this._finalizar(recH, recB);
         }
@@ -690,6 +697,9 @@ export class BosqueSim {
           for (let f = 0; f < j.frutasComidas; f++) this._generarFrutaNueva();
           j.frutasComidas = 0;
           for (const b of tocadores) recB[b] += 400;
+          this.eventosUltimoPaso.push("muerte_dragon");
+        } else {
+          this.eventosUltimoPaso.push("mordida_dragon");
         }
       }
     }

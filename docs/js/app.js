@@ -32,6 +32,13 @@ const ui = {
   btnToggleCerebros: document.getElementById("btnToggleCerebros"),
   panelCerebros: document.getElementById("panelCerebros"),
   dpadZona: document.getElementById("dpadZona"),
+  dpadPad: document.getElementById("dpadPad"),
+  dpadArrows: [
+    document.getElementById("dpadArrow0"),
+    document.getElementById("dpadArrow1"),
+    document.getElementById("dpadArrow2"),
+    document.getElementById("dpadArrow3"),
+  ],
   selH0: document.getElementById("selH0"),
   selH1: document.getElementById("selH1"),
   selB0: document.getElementById("selB0"),
@@ -348,6 +355,12 @@ function poblarSelect(selectEl, lista, valorInicial) {
   }
 }
 
+function actualizarFlechaActiva(acc) {
+  for (let i = 0; i < 4; i++) {
+    if (ui.dpadArrows[i]) ui.dpadArrows[i].classList.toggle("activa", acc === i);
+  }
+}
+
 function configurarControlesTactilesYTeclado() {
   const encolarAccion = (acc) => {
     if (estadoApp.modo !== "jugar" || sim.juegoTerminado || sim.jugadores[0].hp <= 0) return;
@@ -358,51 +371,85 @@ function configurarControlesTactilesYTeclado() {
     }
   };
 
-  // D-Pad táctil: toque rápido se encola y mantener presionado mueve continuamente en cada tick
-  const botonesDpad = document.querySelectorAll("[data-acc]");
-  botonesDpad.forEach((btn) => {
-    const acc = Number(btn.dataset.acc);
-    const iniciar = (ev) => {
-      ev.preventDefault();
-      estadoApp.accionMantenerH0 = acc;
+  // 1. Cruceta táctil unificada: permite deslizar el pulgar entre direcciones sin levantar el dedo
+  let dpadPointerId = null;
+  const calcularDireccionDpad = (clientX, clientY) => {
+    const rect = ui.dpadPad.getBoundingClientRect();
+    const dx = clientX - (rect.left + rect.width / 2);
+    const dy = clientY - (rect.top + rect.height / 2);
+    if (Math.hypot(dx, dy) < 14) return 4; // Zona muerta central = quieto
+    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 3 : 2;
+    return dy > 0 ? 1 : 0;
+  };
+
+  const aplicarPuntoDpad = (clientX, clientY, esInicio) => {
+    const acc = calcularDireccionDpad(clientX, clientY);
+    const cambio = acc !== estadoApp.accionMantenerH0;
+    estadoApp.accionMantenerH0 = acc === 4 ? null : acc;
+    actualizarFlechaActiva(acc === 4 ? null : acc);
+    if (acc !== 4 && (esInicio || cambio)) {
       encolarAccion(acc);
-    };
-    const soltar = () => {
-      if (estadoApp.accionMantenerH0 === acc) estadoApp.accionMantenerH0 = null;
-    };
-    btn.addEventListener("pointerdown", iniciar);
-    btn.addEventListener("pointerup", soltar);
-    btn.addEventListener("pointerleave", soltar);
-    btn.addEventListener("pointercancel", soltar);
+    }
+  };
+
+  const soltarDpad = (ev) => {
+    if (dpadPointerId !== null && ev.pointerId !== undefined && ev.pointerId !== dpadPointerId) return;
+    dpadPointerId = null;
+    estadoApp.accionMantenerH0 = null;
+    actualizarFlechaActiva(null);
+  };
+
+  ui.dpadPad.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    dpadPointerId = ev.pointerId;
+    if (ui.dpadPad.setPointerCapture) ui.dpadPad.setPointerCapture(ev.pointerId);
+    aplicarPuntoDpad(ev.clientX, ev.clientY, true);
   });
+  ui.dpadPad.addEventListener("pointermove", (ev) => {
+    if (dpadPointerId === null || ev.pointerId !== dpadPointerId) return;
+    ev.preventDefault();
+    aplicarPuntoDpad(ev.clientX, ev.clientY, false);
+  });
+  ui.dpadPad.addEventListener("pointerup", soltarDpad);
+  ui.dpadPad.addEventListener("pointercancel", soltarDpad);
 
-  // Gestos Swipe sobre el canvas en celular
-  let touchStartX = 0, touchStartY = 0;
-  canvas.addEventListener(
-    "touchstart",
-    (e) => {
-      if (estadoApp.modo !== "jugar") return;
-      const t = e.changedTouches[0];
-      touchStartX = t.clientX;
-      touchStartY = t.clientY;
-    },
-    { passive: true }
-  );
-  canvas.addEventListener(
-    "touchend",
-    (e) => {
-      if (estadoApp.modo !== "jugar") return;
-      const t = e.changedTouches[0];
-      const dx = t.clientX - touchStartX;
-      const dy = t.clientY - touchStartY;
-      if (Math.hypot(dx, dy) < 22) return;
-      if (Math.abs(dx) > Math.abs(dy)) encolarAccion(dx > 0 ? 3 : 2);
-      else encolarAccion(dy > 0 ? 1 : 0);
-    },
-    { passive: true }
-  );
+  // 2. Arrastre continuo directo sobre el canvas (mantén y desliza el dedo para caminar seguido)
+  let canvasPointerId = null;
+  let canvasStartX = 0;
+  let canvasStartY = 0;
 
-  // Teclado en PC (WASD / Flechas / Espacio) con soporte de mantener tecla presionada
+  const soltarCanvas = (ev) => {
+    if (canvasPointerId !== null && ev.pointerId !== undefined && ev.pointerId !== canvasPointerId) return;
+    canvasPointerId = null;
+    estadoApp.accionMantenerH0 = null;
+    actualizarFlechaActiva(null);
+  };
+
+  canvas.addEventListener("pointerdown", (ev) => {
+    if (estadoApp.modo !== "jugar") return;
+    ev.preventDefault();
+    canvasPointerId = ev.pointerId;
+    canvasStartX = ev.clientX;
+    canvasStartY = ev.clientY;
+    if (canvas.setPointerCapture) canvas.setPointerCapture(ev.pointerId);
+  });
+  canvas.addEventListener("pointermove", (ev) => {
+    if (canvasPointerId === null || ev.pointerId !== canvasPointerId || estadoApp.modo !== "jugar") return;
+    ev.preventDefault();
+    const dx = ev.clientX - canvasStartX;
+    const dy = ev.clientY - canvasStartY;
+    if (Math.hypot(dx, dy) < 16) return;
+    const acc = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 3 : 2) : (dy > 0 ? 1 : 0);
+    if (acc !== estadoApp.accionMantenerH0) {
+      estadoApp.accionMantenerH0 = acc;
+      actualizarFlechaActiva(acc);
+      encolarAccion(acc);
+    }
+  });
+  canvas.addEventListener("pointerup", soltarCanvas);
+  canvas.addEventListener("pointercancel", soltarCanvas);
+
+  // 3. Teclado en PC (WASD / Flechas / Espacio) con soporte de mantener tecla presionada
   const mapaTeclas = {
     ArrowUp: 0, w: 0, W: 0,
     ArrowDown: 1, s: 1, S: 1,
@@ -415,13 +462,15 @@ function configurarControlesTactilesYTeclado() {
     if (e.key in mapaTeclas) {
       e.preventDefault();
       const acc = mapaTeclas[e.key];
-      estadoApp.accionMantenerH0 = acc;
-      if (!e.repeat) encolarAccion(acc);
+      estadoApp.accionMantenerH0 = acc === 4 ? null : acc;
+      actualizarFlechaActiva(acc === 4 ? null : acc);
+      if (!e.repeat && acc !== 4) encolarAccion(acc);
     }
   });
   window.addEventListener("keyup", (e) => {
     if (e.key in mapaTeclas && estadoApp.accionMantenerH0 === mapaTeclas[e.key]) {
       estadoApp.accionMantenerH0 = null;
+      actualizarFlechaActiva(null);
     }
   });
 }

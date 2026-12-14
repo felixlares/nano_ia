@@ -83,17 +83,20 @@
     </section>
 
     <section id="dpadZona" class="dpad-zona oculto">
-      <div class="dpad-tip">Toca el D-Pad, desliza sobre el mapa o usa WASD/Flechas · Refúgiate bajo árboles 🛡️</div>
-      <div class="dpad-grid">
-        <div></div>
-        <button class="dpad-btn" data-acc="0" type="button" aria-label="Arriba">▲</button>
-        <div></div>
-        <button class="dpad-btn" data-acc="2" type="button" aria-label="Izquierda">◀</button>
-        <button class="dpad-btn dpad-center" data-acc="4" type="button" aria-label="Esperar">QUIETO</button>
-        <button class="dpad-btn" data-acc="3" type="button" aria-label="Derecha">▶</button>
-        <div></div>
-        <button class="dpad-btn" data-acc="1" type="button" aria-label="Abajo">▼</button>
-        <div></div>
+      <div class="dpad-tip">Mantén y desliza el pulgar en la cruceta (o sobre el mapa) · Refúgiate bajo árboles 🛡️</div>
+      <div id="dpadPad" class="dpad-pad" aria-label="Control táctil direccional">
+        <svg class="dpad-svg" viewBox="0 0 180 180" aria-hidden="true">
+          <!-- Flecha Arriba (accion 0) -->
+          <polygon id="dpadArrow0" class="dpad-arrow" points="73,14 107,14 107,56 90,73 73,56" />
+          <!-- Flecha Abajo (accion 1) -->
+          <polygon id="dpadArrow1" class="dpad-arrow" points="73,166 107,166 107,124 90,107 73,124" />
+          <!-- Flecha Izquierda (accion 2) -->
+          <polygon id="dpadArrow2" class="dpad-arrow" points="14,73 56,73 73,90 56,107 14,107" />
+          <!-- Flecha Derecha (accion 3) -->
+          <polygon id="dpadArrow3" class="dpad-arrow" points="166,73 124,73 107,90 124,107 166,107" />
+          <!-- Centro sutil -->
+          <circle id="dpadCenter" class="dpad-dot" cx="90" cy="90" r="8" />
+        </svg>
       </div>
     </section>
 

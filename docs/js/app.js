@@ -3,8 +3,10 @@ import {
   CargadorCerebros,
   extraerCaracteristicasHeroe,
   extraerCaracteristicasBestia,
-} from "./bosque_engine.js";
-import { SpritesWeb } from "./sprites_web.js";
+} from "./bosque_engine.js?v=3";
+import { SpritesWeb } from "./sprites_web.js?v=3";
+
+const APP_VERSION = "2026.12.13-v3";
 
 const TAM = 24;
 const canvas = document.getElementById("bosqueCanvas");
@@ -330,11 +332,32 @@ function cambiarModo(nuevoModo) {
   reiniciarPartida();
 }
 
+async function verificarActualizacionAutomatica() {
+  try {
+    const resp = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!resp.ok) return false;
+    const data = await resp.json();
+    const remota = data?.version;
+    if (!remota || remota === APP_VERSION) return false;
+
+    const yaIntentada = sessionStorage.getItem("nano_ia_reload_ver");
+    if (yaIntentada === remota) return false;
+
+    sessionStorage.setItem("nano_ia_reload_ver", remota);
+    const url = new URL(window.location.href);
+    url.searchParams.set("v", remota);
+    window.location.replace(url.toString());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function recargarRed(slot, idCerebro) {
   ui.estadoCarga.textContent = `Cargando ${slot.toUpperCase()}...`;
   estadoApp.selecciones[slot] = idCerebro;
   estadoApp.redes[slot] = await cargador.obtenerRed(idCerebro);
-  ui.estadoCarga.textContent = "Listo · 100% local en tu dispositivo";
+  ui.estadoCarga.textContent = `v3 · 100% local en tu dispositivo`;
 }
 
 function poblarSelect(selectEl, lista, valorInicial) {
@@ -396,12 +419,14 @@ function configurarControlesTactilesYTeclado() {
     if (dpadPointerId !== null && ev.pointerId !== undefined && ev.pointerId !== dpadPointerId) return;
     dpadPointerId = null;
     estadoApp.accionMantenerH0 = null;
+    ui.dpadPad.classList.remove("tocando");
     actualizarFlechaActiva(null);
   };
 
   ui.dpadPad.addEventListener("pointerdown", (ev) => {
     ev.preventDefault();
     dpadPointerId = ev.pointerId;
+    ui.dpadPad.classList.add("tocando");
     if (ui.dpadPad.setPointerCapture) ui.dpadPad.setPointerCapture(ev.pointerId);
     aplicarPuntoDpad(ev.clientX, ev.clientY, true);
   });
@@ -477,6 +502,11 @@ function configurarControlesTactilesYTeclado() {
 
 async function iniciar() {
   try {
+    if (await verificarActualizacionAutomatica()) return;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") verificarActualizacionAutomatica();
+    });
+
     ui.estadoCarga.textContent = "Cargando catálogo de cerebros...";
     const cat = await cargador.cargarCatalogo();
 

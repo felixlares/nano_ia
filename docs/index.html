@@ -2,14 +2,17 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#12101a" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Gimnasio Nano IA: El Bosque</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="manifest.json?v=3" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=3" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <main class="app">
@@ -47,6 +50,20 @@
 
     <section class="canvas-wrap">
       <canvas id="bosqueCanvas" width="480" height="720"></canvas>
+
+      <!-- Cruceta táctil translúcida flotante (marca de agua sobre el mapa, sin scroll) -->
+      <div id="dpadZona" class="dpad-watermark oculto">
+        <div id="dpadPad" class="dpad-pad" aria-label="Control táctil direccional">
+          <svg class="dpad-svg" viewBox="0 0 180 180" aria-hidden="true">
+            <polygon id="dpadArrow0" class="dpad-arrow" points="73,14 107,14 107,56 90,73 73,56" />
+            <polygon id="dpadArrow1" class="dpad-arrow" points="73,166 107,166 107,124 90,107 73,124" />
+            <polygon id="dpadArrow2" class="dpad-arrow" points="14,73 56,73 73,90 56,107 14,107" />
+            <polygon id="dpadArrow3" class="dpad-arrow" points="166,73 124,73 107,90 124,107 166,107" />
+            <circle id="dpadCenter" class="dpad-dot" cx="90" cy="90" r="8" />
+          </svg>
+        </div>
+      </div>
+
       <div id="bannerOverlay" class="banner-overlay oculto">
         <h2 id="bannerTitulo">🏆 ¡Partida terminada!</h2>
         <p id="bannerSub"></p>
@@ -82,27 +99,9 @@
       </div>
     </section>
 
-    <section id="dpadZona" class="dpad-zona oculto">
-      <div class="dpad-tip">Mantén y desliza el pulgar en la cruceta (o sobre el mapa) · Refúgiate bajo árboles 🛡️</div>
-      <div id="dpadPad" class="dpad-pad" aria-label="Control táctil direccional">
-        <svg class="dpad-svg" viewBox="0 0 180 180" aria-hidden="true">
-          <!-- Flecha Arriba (accion 0) -->
-          <polygon id="dpadArrow0" class="dpad-arrow" points="73,14 107,14 107,56 90,73 73,56" />
-          <!-- Flecha Abajo (accion 1) -->
-          <polygon id="dpadArrow1" class="dpad-arrow" points="73,166 107,166 107,124 90,107 73,124" />
-          <!-- Flecha Izquierda (accion 2) -->
-          <polygon id="dpadArrow2" class="dpad-arrow" points="14,73 56,73 73,90 56,107 14,107" />
-          <!-- Flecha Derecha (accion 3) -->
-          <polygon id="dpadArrow3" class="dpad-arrow" points="166,73 124,73 107,90 124,107 166,107" />
-          <!-- Centro sutil -->
-          <circle id="dpadCenter" class="dpad-dot" cx="90" cy="90" r="8" />
-        </svg>
-      </div>
-    </section>
-
-    <footer id="estadoCarga" class="estado-pie">Inicializando...</footer>
+    <footer id="estadoCarga" class="estado-pie">Inicializando v3...</footer>
   </main>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

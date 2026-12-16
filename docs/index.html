@@ -30,9 +30,9 @@
   <meta name="twitter:description" content="Juega o mira competir a los Héroes y Dragones IA (Double DQN) directo en tu celular." />
   <meta name="twitter:image" content="https://felixlares.github.io/nano_ia/preview.png" />
 
-  <link rel="manifest" href="manifest.json?v=5" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=5" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="manifest" href="manifest.json?v=7" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=7" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <main class="app">
@@ -47,6 +47,7 @@
     <section class="hud" aria-label="Estado de la partida">
       <div class="hud-row">
         <span id="faseBadge" class="badge-fase">FASE 1/3</span>
+        <button id="btnModoCom" class="badge-com activo" type="button" title="Alternar Comunicación Emergente / Clásico">🗣️ COM</button>
         <span class="hud-meta">Turnos: <span id="turnosTxt">0/400</span></span>
         <span id="recordTxt" class="hud-meta">🏆 --</span>
       </div>
@@ -66,6 +67,13 @@
           <div id="h1Pts" class="heroe-pts">0 pts · 🍎0</div>
         </div>
       </div>
+      <div id="hudComBar" class="hud-com-bar">
+        <span class="com-slot"><span class="h0-color">H0:</span><b id="comH0">·</b></span>
+        <span class="com-slot"><span class="h1-color">H1:</span><b id="comH1">·</b></span>
+        <span class="com-sep">|</span>
+        <span class="com-slot"><span class="b-color">B0:</span><b id="comB0">·</b></span>
+        <span class="com-slot"><span class="b-color">B1:</span><b id="comB1">·</b></span>
+      </div>
     </section>
 
     <section class="canvas-wrap">
@@ -82,6 +90,13 @@
             <circle id="dpadCenter" class="dpad-dot" cx="90" cy="90" r="8" />
           </svg>
         </div>
+      </div>
+
+      <!-- Botones flotantes de señal (α, β, γ) en modo Jugar + COM -->
+      <div id="pingZona" class="ping-zona oculto" aria-label="Emitir señal al compañero">
+        <button class="ping-btn ping-1" data-sim="1" type="button">α</button>
+        <button class="ping-btn ping-2" data-sim="2" type="button">β</button>
+        <button class="ping-btn ping-3" data-sim="3" type="button">γ</button>
       </div>
 
       <div id="bannerOverlay" class="banner-overlay oculto">
@@ -122,9 +137,9 @@
       </div>
     </section>
 
-    <footer id="estadoCarga" class="estado-pie">Inicializando v5...</footer>
+    <footer id="estadoCarga" class="estado-pie">Inicializando v7...</footer>
   </main>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>

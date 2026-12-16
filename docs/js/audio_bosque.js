@@ -16,6 +16,7 @@ export class AudioBosque {
     this.temaActual = null; // "leyenda" | "terror" | null
     this.timerMusica = null;
     this.pasoMelodia = 0;
+    this._ultimoVozHormiga = { 0: 0, 1: 0 };
   }
 
   _asegurarContexto() {
@@ -111,6 +112,105 @@ export class AudioBosque {
   // =======================================================
   // EFECTOS DE SONIDO (SFX)
   // =======================================================
+
+  /** 🐜 Voz diminuta tipo hormiga al hablar un Héroe (α, β, γ). Dragones en silencio. */
+  sonidoHormigaHeroe(heroeIdx, simbolo) {
+    if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;
+    if (this.ctx.state !== "running") return;
+    if (simbolo < 1 || simbolo > 3) return;
+
+    const claveH = heroeIdx % 2;
+    const ahoraMs = performance.now();
+    if (ahoraMs - (this._ultimoVozHormiga[claveH] || 0) < 220) return;
+    this._ultimoVozHormiga[claveH] = ahoraMs;
+
+    const pitch = claveH === 0 ? 1.0 : 1.14;
+    const panVal = claveH === 0 ? -0.22 : 0.22;
+    const baseNow = this.ctx.currentTime;
+
+    // Nodo de paneo estéreo opcional (fallback directo a sfxGain si el navegador no lo soporta)
+    let destino = this.sfxGain;
+    if (typeof this.ctx.createStereoPanner === "function") {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.setValueAtTime(panVal, baseNow);
+      panner.connect(this.sfxGain);
+      destino = panner;
+    }
+
+    const silaba = (fIni, fFin, dur, delay, trinoHz, ruidoVol) => {
+      const t0 = baseNow + delay;
+      const osc = this.ctx.createOscillator();
+      const oscArm = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      const envGain = this.ctx.createGain();
+      const armGain = this.ctx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(fIni, t0);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(200, fFin), t0 + dur);
+
+      oscArm.type = "triangle";
+      oscArm.frequency.setValueAtTime(fIni * 2.0, t0);
+      oscArm.frequency.exponentialRampToValueAtTime(Math.max(400, fFin * 2.0), t0 + dur);
+      armGain.gain.setValueAtTime(0.28, t0);
+
+      // Estridulación rápida de hormiga (modulación AM)
+      lfo.type = "sine";
+      lfo.frequency.setValueAtTime(trinoHz, t0);
+      lfoGain.gain.setValueAtTime(0.06, t0);
+
+      envGain.gain.setValueAtTime(0.0001, t0);
+      envGain.gain.linearRampToValueAtTime(0.16, t0 + Math.min(0.005, dur * 0.25));
+      envGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      osc.connect(envGain);
+      oscArm.connect(armGain);
+      armGain.connect(envGain);
+      lfo.connect(lfoGain);
+      lfoGain.connect(envGain.gain);
+      envGain.connect(destino);
+
+      osc.start(t0);
+      oscArm.start(t0);
+      lfo.start(t0);
+      osc.stop(t0 + dur + 0.015);
+      oscArm.stop(t0 + dur + 0.015);
+      lfo.stop(t0 + dur + 0.015);
+
+      // Micro-clic quitinoso de alta frecuencia
+      if (this.ruidoBuffer && ruidoVol > 0) {
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = this.ruidoBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.setValueAtTime(2800, t0);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.0001, t0);
+        ng.gain.linearRampToValueAtTime(ruidoVol, t0 + 0.003);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        noise.connect(hp);
+        hp.connect(ng);
+        ng.connect(destino);
+        noise.start(t0, Math.random() * 0.8, dur + 0.01);
+      }
+    };
+
+    if (simbolo === 1) {
+      // α: 2 sílabas agudas ascendentes ("pi-pí")
+      silaba(1750 * pitch, 2350 * pitch, 0.022, 0.0, 135, 0.025);
+      silaba(2200 * pitch, 3050 * pitch, 0.032, 0.032, 150, 0.02);
+    } else if (simbolo === 2) {
+      // β: 3 micro-clics rápidos descendentes ("tk-tk-tk")
+      silaba(2700 * pitch, 2000 * pitch, 0.015, 0.0, 175, 0.045);
+      silaba(2500 * pitch, 1850 * pitch, 0.015, 0.023, 175, 0.045);
+      silaba(2300 * pitch, 1600 * pitch, 0.020, 0.046, 160, 0.04);
+    } else {
+      // γ: 2 trinos vibrantes urgentes ("bzz-pip")
+      silaba(2100 * pitch, 3150 * pitch, 0.028, 0.0, 195, 0.035);
+      silaba(3200 * pitch, 2400 * pitch, 0.024, 0.037, 185, 0.035);
+    }
+  }
 
   /** 🍎 Aprobación suave al comer una fruta */
   sonidoFruta() {

@@ -2,7 +2,14 @@ import argparse
 import os
 import pygame
 from entorno.bosque_env import BosqueEnv
-from agentes.nano_ia import AgenteIA, AgenteBestia, GestorHallOfFame
+from agentes.nano_ia import (
+    AgenteIA,
+    AgenteBestia,
+    AgenteIACom,
+    AgenteBestiaCom,
+    GestorHallOfFame,
+    NUM_SENALES,
+)
 
 
 ATAJOS_HEROE = {
@@ -65,7 +72,7 @@ def listar_cerebros_disponibles(carpeta="cerebros_guardados"):
                 f"Agente: {e['agente']} | Ep: {e['episodio']} | Pts: {e['puntuacion']}"
             )
 
-    print("\n=== 💾 ARCHIVOS .pth EN cerebros_guardados/ ===")
+    print(f"\n=== 💾 ARCHIVOS .pth EN {carpeta}/ ===")
     if os.path.isdir(carpeta):
         archivos = sorted(f for f in os.listdir(carpeta) if f.endswith(".pth"))
         if not archivos:
@@ -113,12 +120,17 @@ def seleccionar_por_menu(carpeta="cerebros_guardados"):
     return sel_h0, sel_h1, sel_b0, sel_b1
 
 
-def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final"):
+def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final", comunicacion=False):
     """Ejecuta una partida visual adversarial: Héroes (h0/h1) vs Dragones IA (b0/b1)."""
     num_jugadores = 2
-    juego = BosqueEnv(num_jugadores)
-    agentes = [AgenteIA(id_agente=i) for i in range(num_jugadores)]
-    bestias = [AgenteBestia(id_bestia=i) for i in range(num_jugadores)]
+    carpeta = "cerebros_guardados_com" if comunicacion else "cerebros_guardados"
+    juego = BosqueEnv(num_jugadores, comunicacion=comunicacion, modo_cooperativo=comunicacion)
+    if comunicacion:
+        agentes = [AgenteIACom(id_agente=i, carpeta_modelos=carpeta) for i in range(num_jugadores)]
+        bestias = [AgenteBestiaCom(id_bestia=i, carpeta_modelos=carpeta) for i in range(num_jugadores)]
+    else:
+        agentes = [AgenteIA(id_agente=i) for i in range(num_jugadores)]
+        bestias = [AgenteBestia(id_bestia=i) for i in range(num_jugadores)]
     hall = GestorHallOfFame(carpeta_modelos=agentes[0].carpeta_modelos)
     _, record_top1 = hall.obtener_meta_ranking("campeon")
 
@@ -131,34 +143,46 @@ def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final"):
         etiquetas_h.append(etiq)
         if archivo is None:
             agente.epsilon = 1.0
+            if comunicacion:
+                agente.epsilon_senal = 1.0
             print(f"[*] {agente.id_agente}: modo aleatorio (random)")
         else:
             agente.cargar_memoria(archivo, modo_exhibicion=True)
             agente.epsilon = 0.0
+            if comunicacion:
+                agente.epsilon_senal = 0.0
 
     for i, bestia in enumerate(bestias):
         archivo, etiq = resolver_cerebro(selecciones_b[i], "bestia", bestia.id_agente)
         etiquetas_b.append(etiq)
         if archivo is None:
             bestia.epsilon = 1.0
+            if comunicacion:
+                bestia.epsilon_senal = 1.0
             print(f"[*] {bestia.id_agente}: modo aleatorio (random)")
         else:
             bestia.cargar_memoria(archivo, modo_exhibicion=True)
             bestia.epsilon = 0.0
+            if comunicacion:
+                bestia.epsilon_senal = 0.0
 
+    modo_txt = " [COMUNICACIÓN EMERGENTE 🗣️]" if comunicacion else ""
     print(
-        f"[*] Duelo cargado -> H0:{etiquetas_h[0]} | H1:{etiquetas_h[1]} "
+        f"[*] Duelo cargado{modo_txt} -> H0:{etiquetas_h[0]} | H1:{etiquetas_h[1]} "
         f"VS B0:{etiquetas_b[0]} | B1:{etiquetas_b[1]}"
     )
     if record_top1 > 0:
         print(f"[*] Récord actual del ranking (meta para héroes): {record_top1:.1f} pts")
+    if comunicacion:
+        print("[*] Voces de hormiga activas para H0 y H1 (Dragones en silencio). Pulsa [M] para silenciar.")
     print("[*] Cierra la ventana de Pygame cuando quieras salir del programa.")
 
     estados = juego.reset(meta_ranking=record_top1)
     estados_bestias = juego.obtener_estados_bestias()
     juego.render()
+    titulo_pref = "El Bosque [COM]" if comunicacion else "El Bosque"
     pygame.display.set_caption(
-        f"El Bosque | H0:{etiquetas_h[0]} H1:{etiquetas_h[1]} vs B0:{etiquetas_b[0]} B1:{etiquetas_b[1]}"
+        f"{titulo_pref} | H0:{etiquetas_h[0]} H1:{etiquetas_h[1]} vs B0:{etiquetas_b[0]} B1:{etiquetas_b[1]}"
     )
 
     while True:
@@ -166,20 +190,41 @@ def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final"):
             if evento.type == pygame.QUIT:
                 pygame.quit()
                 return
+            elif evento.type == pygame.KEYDOWN and evento.key == pygame.K_m:
+                silenciado = juego.alternar_silencio()
+                print(f"[*] Audio de héroes: {'SILENCIADO' if silenciado else 'ACTIVO'}")
 
         acciones = []
+        senales = [] if comunicacion else None
         for i, agente in enumerate(agentes):
             if juego.jugadores[i]["hp"] > 0:
-                acciones.append(agente.tomar_decision(estados[i]))
+                if comunicacion:
+                    acc_m, sen_m = agente.tomar_decision(estados[i])
+                    acciones.append(acc_m)
+                    senales.append(sen_m)
+                else:
+                    acciones.append(agente.tomar_decision(estados[i]))
             else:
                 acciones.append(4)
+                if comunicacion:
+                    senales.append(0)
 
-        acciones_bestias = [
-            bestia.tomar_decision(estados_bestias[b_idx])
-            for b_idx, bestia in enumerate(bestias)
-        ]
+        acciones_bestias = []
+        senales_bestias = [] if comunicacion else None
+        for b_idx, bestia in enumerate(bestias):
+            if comunicacion:
+                acc_b, sen_b = bestia.tomar_decision(estados_bestias[b_idx])
+                acciones_bestias.append(acc_b)
+                senales_bestias.append(sen_b)
+            else:
+                acciones_bestias.append(bestia.tomar_decision(estados_bestias[b_idx]))
 
-        estados, _, terminado = juego.step(acciones, acciones_bestias=acciones_bestias)
+        estados, _, terminado = juego.step(
+            acciones,
+            acciones_bestias=acciones_bestias,
+            senales=senales,
+            senales_bestias=senales_bestias,
+        )
         estados_bestias = juego.obtener_estados_bestias()
         juego.render()
 
@@ -205,18 +250,27 @@ def main():
     parser.add_argument("--b1", default="final", help="Cerebro para Dragón b1 (final, b0, b1, random o .pth)")
     parser.add_argument("--listar", action="store_true", help="Lista el ranking y los cerebros .pth disponibles")
     parser.add_argument("--menu", action="store_true", help="Abre un menú interactivo en consola para elegir cerebros")
+    parser.add_argument(
+        "--com",
+        "--comunicacion",
+        dest="comunicacion",
+        action="store_true",
+        help="Activa el modo Comunicación Emergente (cerebros_guardados_com/ + ondas sonoras)",
+    )
     args = parser.parse_args()
 
+    carpeta = "cerebros_guardados_com" if args.comunicacion else "cerebros_guardados"
+
     if args.listar:
-        listar_cerebros_disponibles()
+        listar_cerebros_disponibles(carpeta=carpeta)
         return
 
     if args.menu:
-        sel_h0, sel_h1, sel_b0, sel_b1 = seleccionar_por_menu()
-        demo_visual(sel_h0, sel_h1, sel_b0, sel_b1)
+        sel_h0, sel_h1, sel_b0, sel_b1 = seleccionar_por_menu(carpeta=carpeta)
+        demo_visual(sel_h0, sel_h1, sel_b0, sel_b1, comunicacion=args.comunicacion)
         return
 
-    demo_visual(args.h0, args.h1, args.b0, args.b1)
+    demo_visual(args.h0, args.h1, args.b0, args.b1, comunicacion=args.comunicacion)
 
 
 if __name__ == "__main__":

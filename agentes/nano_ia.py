@@ -17,6 +17,11 @@ NUM_CARACTERISTICAS_MEMORIA = 70  # Memoria episódica de 400 movimientos (50 pa
 NUM_CARACTERISTICAS = 172 + NUM_CARACTERISTICAS_MEMORIA        # 242 entradas para Héroes (h0, h1)
 NUM_CARACTERISTICAS_BESTIA = 160 + NUM_CARACTERISTICAS_MEMORIA # 230 entradas para Dragones (b0, b1)
 
+NUM_SENALES = 4                                                # 0=Silencio, 1=α, 2=β, 3=γ
+NUM_CARACTERISTICAS_COM = 13                                   # Canal acústico del compañero + señal propia
+NUM_CARACTERISTICAS_HEROE_COM = NUM_CARACTERISTICAS + NUM_CARACTERISTICAS_COM        # 255 entradas
+NUM_CARACTERISTICAS_BESTIA_COM = NUM_CARACTERISTICAS_BESTIA + NUM_CARACTERISTICAS_COM # 243 entradas
+
 
 def _extraer_memoria_400(estado, y, x, filas, columnas):
     """
@@ -376,6 +381,57 @@ def extraer_caracteristicas_bestia(estado_bestia):
     return np.concatenate((globales, canales_locales, memoria_400))
 
 
+def _extraer_comunicacion(estado):
+    """
+    Extrae 13 características normalizadas del canal de comunicación del equipo:
+      - ping_activo (1)
+      - símbolo oído en one-hot para α, β, γ (3)
+      - recencia del eco [0, 1] (1)
+      - dirección/distancia relativa desde donde vino el ping: dx, dy, sign(dx), sign(dy), dist (5)
+      - mi última señal emitida en one-hot para α, β, γ (3)
+    """
+    com = estado.get("comunicacion") or {}
+    mapa = np.asarray(estado["mapa"], dtype=np.int8)
+    filas, columnas = mapa.shape
+    max_dist = float(filas + columnas)
+
+    pos_yo = np.argwhere(mapa == 8)
+    vec = np.zeros(NUM_CARACTERISTICAS_COM, dtype=np.float32)
+    vec[9] = 1.0  # dist por defecto = 1.0 cuando no hay ping activo
+
+    if len(pos_yo) > 0 and com.get("ping_activo"):
+        y, x = int(pos_yo[0, 0]), int(pos_yo[0, 1])
+        sim = int(com.get("simbolo", 0))
+        if 1 <= sim <= 3:
+            vec[0] = 1.0
+            vec[sim] = 1.0  # índices 1, 2, 3 -> α, β, γ
+            vec[4] = float(np.clip(com.get("recencia", 0.0), 0.0, 1.0))
+            dx = int(com.get("x", x)) - x
+            dy = int(com.get("y", y)) - y
+            dist = abs(dx) + abs(dy)
+            vec[5] = dx / float(columnas)
+            vec[6] = dy / float(filas)
+            vec[7] = float(np.sign(dx))
+            vec[8] = float(np.sign(dy))
+            vec[9] = float(dist) / max_dist
+
+    mi_sen = int(com.get("mi_ultima_senal", 0))
+    if 1 <= mi_sen <= 3:
+        vec[9 + mi_sen] = 1.0  # índices 10, 11, 12 -> α, β, γ
+
+    return vec
+
+
+def extraer_caracteristicas_com(estado):
+    """Vector de 255 floats para Héroes con comunicación emergente (242 base + 13 canal)."""
+    return np.concatenate((extraer_caracteristicas(estado), _extraer_comunicacion(estado)))
+
+
+def extraer_caracteristicas_bestia_com(estado_bestia):
+    """Vector de 243 floats para Dragones con comunicación emergente (230 base + 13 canal)."""
+    return np.concatenate((extraer_caracteristicas_bestia(estado_bestia), _extraer_comunicacion(estado_bestia)))
+
+
 class RedNeuronalNano(nn.Module):
     def __init__(self, num_entradas=NUM_CARACTERISTICAS, num_acciones=5):
         super(RedNeuronalNano, self).__init__()
@@ -604,6 +660,272 @@ class AgenteBestia(AgenteIA):
 
     def _extraer(self, estado):
         return extraer_caracteristicas_bestia(estado)
+
+    def _nombre_archivo_final(self):
+        return f"cerebro_bestia_{self.id_agente}_final.pth"
+
+
+class RedNeuronalNanoCom(nn.Module):
+    """
+    Red de doble cabeza (RIAL - Reinforced Inter-Agent Learning):
+    comparte el tronco perceptivo y decide simultáneamente:
+      - `capa_salida`: Q-valores de movimiento (5 acciones)
+      - `capa_senal`:  Q-valores de señal acústica (4 símbolos: Silencio, α, β, γ)
+    """
+
+    def __init__(self, num_entradas=NUM_CARACTERISTICAS_HEROE_COM, num_acciones=5, num_senales=NUM_SENALES):
+        super(RedNeuronalNanoCom, self).__init__()
+        self.num_entradas = num_entradas
+        self.num_acciones = num_acciones
+        self.num_senales = num_senales
+
+        self.capa_entrada = nn.Linear(num_entradas, 256)
+        self.capa_oculta_1 = nn.Linear(256, 128)
+        self.capa_oculta_2 = nn.Linear(128, 64)
+        self.capa_salida = nn.Linear(64, num_acciones)
+        self.capa_senal = nn.Linear(64, num_senales)
+
+    def forward(self, caracteristicas):
+        """Devuelve (q_movimiento, q_senal)."""
+        x = F.relu(self.capa_entrada(caracteristicas))
+        x = F.relu(self.capa_oculta_1(x))
+        x = F.relu(self.capa_oculta_2(x))
+        return self.capa_salida(x), self.capa_senal(x)
+
+
+class AgenteIACom(AgenteIA):
+    """
+    Agente Double DQN de doble cabeza (movimiento + señal) para comunicación emergente.
+    Guarda sus cerebros en `cerebros_guardados_com/` para no sobrescribir los modelos base
+    y soporta transferir/heredar los pesos de un cerebro ya entrenado (`heredar_cerebro_base`).
+    """
+
+    def __init__(
+        self,
+        id_agente,
+        reiniciar_historial=False,
+        num_entradas=NUM_CARACTERISTICAS_HEROE_COM,
+        prefijo="heroe",
+        carpeta_modelos="cerebros_guardados_com",
+    ):
+        if isinstance(id_agente, int) and prefijo == "heroe":
+            self.id_agente = f"h{id_agente}"
+        else:
+            self.id_agente = str(id_agente)
+        self.prefijo = prefijo
+        self.num_entradas = num_entradas
+        self.red = RedNeuronalNanoCom(num_entradas=num_entradas)
+
+        self.red_objetivo = RedNeuronalNanoCom(num_entradas=num_entradas)
+        self.red_objetivo.load_state_dict(self.red.state_dict())
+        self.red_objetivo.eval()
+
+        self.carpeta_modelos = carpeta_modelos
+        os.makedirs(self.carpeta_modelos, exist_ok=True)
+
+        # Parámetros Double DQN con exploración independiente para movimiento y señal
+        self.epsilon = 1.0
+        self.epsilon_minimo = 0.05
+        self.decaimiento = 0.995
+
+        self.epsilon_senal = 1.0
+        self.epsilon_senal_minimo = 0.05
+        self.decaimiento_senal = 0.995
+
+        self.gamma = 0.95
+        self.tasa_aprendizaje = 0.0005
+        self.optimizador = optim.Adam(self.red.parameters(), lr=self.tasa_aprendizaje)
+        self.criterio = nn.SmoothL1Loss()
+
+        self.memoria = deque(maxlen=25000)
+        self.batch_size = 64
+        self.tamano_minimo_memoria = 256
+        self.frecuencia_entrenamiento = 4
+        self.frecuencia_target = 200
+        self.escala_recompensa = 20.0
+        self.pasos_totales = 0
+        self.actualizaciones = 0
+
+        self.archivo_historial = f"{self.carpeta_modelos}/historial_{self.prefijo}_{self.id_agente}.csv"
+        if reiniciar_historial or not os.path.exists(self.archivo_historial):
+            self.iniciar_nuevo_historial()
+
+    def _extraer(self, estado):
+        return extraer_caracteristicas_com(estado)
+
+    def iniciar_nuevo_historial(self):
+        with open(self.archivo_historial, mode="w", newline="") as archivo:
+            writer = csv.writer(archivo)
+            writer.writerow(["Partida", "Puntuacion_Total", "Victoria", "Epsilon", "Epsilon_Senal"])
+
+    def configurar_decaimiento(self, total_episodios, fraccion_objetivo=0.8):
+        pasos = max(1, int(total_episodios * fraccion_objetivo))
+        ratio_mov = self.epsilon_minimo / max(self.epsilon, 1e-6)
+        self.decaimiento = min(0.999, max(0.5, ratio_mov ** (1.0 / pasos)))
+        ratio_sen = self.epsilon_senal_minimo / max(self.epsilon_senal, 1e-6)
+        self.decaimiento_senal = min(0.999, max(0.5, ratio_sen ** (1.0 / pasos)))
+
+    def heredar_cerebro_base(self, ruta_pth, epsilon_mov_inicial=0.35, epsilon_sen_inicial=1.0):
+        """
+        Warm-start: transfiere los pesos de un cerebro base (sin comunicación, 242 o 230 entradas)
+        hacia la arquitectura de doble cabeza, inicializando las 13 entradas nuevas de comunicación
+        y la cabeza `capa_senal` con pesos pequeños para aprender lenguaje sin olvidar cómo jugar.
+        """
+        if not ruta_pth or not os.path.exists(ruta_pth):
+            return False
+
+        try:
+            pesos_base = torch.load(ruta_pth, weights_only=True, map_location="cpu")
+        except Exception as exc:
+            print(f"[!] No se pudo leer cerebro base {ruta_pth}: {exc}")
+            return False
+
+        w_in_base = pesos_base.get("capa_entrada.weight")
+        if w_in_base is None:
+            return False
+
+        entradas_base = int(w_in_base.shape[1])
+        esperadas_base = self.num_entradas - NUM_CARACTERISTICAS_COM
+        if entradas_base != esperadas_base:
+            print(
+                f"[!] {ruta_pth} tiene {entradas_base} entradas (esperadas {esperadas_base} para warm-start)."
+            )
+            return False
+
+        with torch.no_grad():
+            # Copiar columnas base y dejar las 13 nuevas columnas de comunicación casi en cero
+            self.red.capa_entrada.weight[:, :entradas_base].copy_(w_in_base)
+            nn.init.normal_(self.red.capa_entrada.weight[:, entradas_base:], mean=0.0, std=0.02)
+            self.red.capa_entrada.bias.copy_(pesos_base["capa_entrada.bias"])
+
+            self.red.capa_oculta_1.weight.copy_(pesos_base["capa_oculta_1.weight"])
+            self.red.capa_oculta_1.bias.copy_(pesos_base["capa_oculta_1.bias"])
+            self.red.capa_oculta_2.weight.copy_(pesos_base["capa_oculta_2.weight"])
+            self.red.capa_oculta_2.bias.copy_(pesos_base["capa_oculta_2.bias"])
+            self.red.capa_salida.weight.copy_(pesos_base["capa_salida.weight"])
+            self.red.capa_salida.bias.copy_(pesos_base["capa_salida.bias"])
+
+            # Cabeza de señal inicializada suavemente para explorar el vocabulario
+            nn.init.normal_(self.red.capa_senal.weight, mean=0.0, std=0.02)
+            nn.init.zeros_(self.red.capa_senal.bias)
+
+        self.red_objetivo.load_state_dict(self.red.state_dict())
+        self.epsilon = float(epsilon_mov_inicial)
+        self.epsilon_senal = float(epsilon_sen_inicial)
+        print(f"[*] Warm-start aplicado a {self.id_agente} desde {ruta_pth}")
+        return True
+
+    def cargar_memoria(self, nombre_archivo=None, modo_exhibicion=True):
+        ok = super().cargar_memoria(nombre_archivo=nombre_archivo, modo_exhibicion=modo_exhibicion)
+        if ok and modo_exhibicion:
+            self.epsilon_senal = 0.0
+        return ok
+
+    def tomar_decision(self, estado):
+        """Devuelve (accion_movimiento, senal) usando exploración independiente por cabeza."""
+        explorar_mov = random.random() < self.epsilon
+        explorar_sen = random.random() < self.epsilon_senal
+
+        if explorar_mov and explorar_sen:
+            return random.randint(0, 4), random.randint(0, NUM_SENALES - 1)
+
+        caracteristicas = self._extraer(estado)
+        entrada_tensor = torch.from_numpy(caracteristicas).unsqueeze(0)
+        with torch.no_grad():
+            q_mov, q_sen = self.red(entrada_tensor)
+
+        accion_mov = random.randint(0, 4) if explorar_mov else int(torch.argmax(q_mov, dim=1).item())
+        senal = random.randint(0, NUM_SENALES - 1) if explorar_sen else int(torch.argmax(q_sen, dim=1).item())
+        return accion_mov, senal
+
+    def aprender(self, estado, accion_mov, senal, recompensa, estado_siguiente, terminado):
+        """Double DQN conjunto (RIAL) para cabeza de movimiento y cabeza de señal."""
+        feat_actual = self._extraer(estado)
+        feat_sig = self._extraer(estado_siguiente)
+        recompensa_esc = float(recompensa) / self.escala_recompensa
+
+        self.memoria.append(
+            (feat_actual, int(accion_mov), int(senal), recompensa_esc, feat_sig, 1.0 if terminado else 0.0)
+        )
+        self.pasos_totales += 1
+
+        if (
+            len(self.memoria) < self.tamano_minimo_memoria
+            or self.pasos_totales % self.frecuencia_entrenamiento != 0
+        ):
+            return
+
+        lote = random.sample(self.memoria, self.batch_size)
+        estados_np, accs_mov_t, accs_sen_t, recompensas_t, estados_sig_np, terminados_t = zip(*lote)
+
+        estados_tensor = torch.from_numpy(np.asarray(estados_np, dtype=np.float32))
+        mov_tensor = torch.tensor(accs_mov_t, dtype=torch.long).unsqueeze(1)
+        sen_tensor = torch.tensor(accs_sen_t, dtype=torch.long).unsqueeze(1)
+        recompensas_tensor = torch.tensor(recompensas_t, dtype=torch.float32)
+        estados_sig_tensor = torch.from_numpy(np.asarray(estados_sig_np, dtype=np.float32))
+        terminados_tensor = torch.tensor(terminados_t, dtype=torch.float32)
+
+        q_mov_all, q_sen_all = self.red(estados_tensor)
+        q_mov_act = q_mov_all.gather(1, mov_tensor).squeeze(1)
+        q_sen_act = q_sen_all.gather(1, sen_tensor).squeeze(1)
+
+        with torch.no_grad():
+            q_mov_sig_online, q_sen_sig_online = self.red(estados_sig_tensor)
+            mejor_mov_sig = q_mov_sig_online.argmax(dim=1, keepdim=True)
+            mejor_sen_sig = q_sen_sig_online.argmax(dim=1, keepdim=True)
+
+            q_mov_sig_target, q_sen_sig_target = self.red_objetivo(estados_sig_tensor)
+            q_mov_fut = q_mov_sig_target.gather(1, mejor_mov_sig).squeeze(1)
+            q_sen_fut = q_sen_sig_target.gather(1, mejor_sen_sig).squeeze(1)
+
+            objetivo_mov = recompensas_tensor + (1.0 - terminados_tensor) * self.gamma * q_mov_fut
+            objetivo_sen = recompensas_tensor + (1.0 - terminados_tensor) * self.gamma * q_sen_fut
+
+        perdida = self.criterio(q_mov_act, objetivo_mov) + self.criterio(q_sen_act, objetivo_sen)
+        self.optimizador.zero_grad()
+        perdida.backward()
+        torch.nn.utils.clip_grad_norm_(self.red.parameters(), max_norm=10.0)
+        self.optimizador.step()
+
+        self.actualizaciones += 1
+        if self.actualizaciones % self.frecuencia_target == 0:
+            self.red_objetivo.load_state_dict(self.red.state_dict())
+
+    def reducir_epsilon(self):
+        super().reducir_epsilon()
+        if self.epsilon_senal > self.epsilon_senal_minimo:
+            self.epsilon_senal = max(self.epsilon_senal_minimo, self.epsilon_senal * self.decaimiento_senal)
+
+    def registrar_partida(self, numero_partida, puntuacion_total, victoria):
+        with open(self.archivo_historial, mode="a", newline="") as archivo:
+            writer = csv.writer(archivo)
+            writer.writerow(
+                [
+                    numero_partida,
+                    round(puntuacion_total, 1),
+                    victoria,
+                    round(self.epsilon, 3),
+                    round(self.epsilon_senal, 3),
+                ]
+            )
+        self.reducir_epsilon()
+
+
+class AgenteBestiaCom(AgenteIACom):
+    """Dragón IA (b0, b1) con canal de comunicación emergente de doble cabeza."""
+
+    def __init__(self, id_bestia, reiniciar_historial=False, carpeta_modelos="cerebros_guardados_com"):
+        etiqueta = id_bestia if isinstance(id_bestia, str) else f"b{id_bestia}"
+        super().__init__(
+            id_agente=etiqueta,
+            reiniciar_historial=reiniciar_historial,
+            num_entradas=NUM_CARACTERISTICAS_BESTIA_COM,
+            prefijo="bestia",
+            carpeta_modelos=carpeta_modelos,
+        )
+
+    def _extraer(self, estado):
+        return extraer_caracteristicas_bestia_com(estado)
 
     def _nombre_archivo_final(self):
         return f"cerebro_bestia_{self.id_agente}_final.pth"

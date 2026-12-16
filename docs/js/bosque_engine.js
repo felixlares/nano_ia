@@ -8,55 +8,87 @@ const FILAS = 30;
 const MAX_PASOS = 400;
 const RADIO_NIEBLA = 2;
 
+export const NUM_CARACTERISTICAS_COM = 13;
+export const SIMBOLOS_SENAL = { 0: "·", 1: "α", 2: "β", 3: "γ" };
+export const COLORES_SENAL = { 1: "#40e6ff", 2: "#ffce40", 3: "#f460ff" };
+// Lengua ancestral de los Dragones (glifos y paleta volcánica independiente)
+export const SIMBOLOS_SENAL_BESTIA = { 0: "·", 1: "Ω", 2: "Ψ", 3: "Δ" };
+export const COLORES_SENAL_BESTIA = { 1: "#ff4b4b", 2: "#ff8c2e", 3: "#4eff7a" };
+
+function _decodificarCapa(c, bufferInt16) {
+  const wLen = c.out * c.in;
+  const bLen = c.out;
+  const w = new Float32Array(wLen);
+  const b = new Float32Array(bLen);
+  for (let i = 0; i < wLen; i++) {
+    w[i] = bufferInt16[c.w_offset + i] * c.w_scale;
+  }
+  for (let i = 0; i < bLen; i++) {
+    b[i] = bufferInt16[c.b_offset + i] * c.b_scale;
+  }
+  return { inDim: c.in, outDim: c.out, w, b };
+}
+
+function _aplicarCapaLineal(capa, x, relu) {
+  const { inDim, outDim, w, b } = capa;
+  const out = new Float32Array(outDim);
+  for (let o = 0; o < outDim; o++) {
+    let suma = b[o];
+    const filaOff = o * inDim;
+    for (let i = 0; i < inDim; i++) {
+      suma += w[filaOff + i] * x[i];
+    }
+    out[o] = relu && suma < 0 ? 0 : suma;
+  }
+  return out;
+}
+
+function _argmax(arr) {
+  let mejorIdx = 0;
+  let mejorVal = arr[0];
+  for (let i = 1; i < arr.length; i++) {
+    if (arr[i] > mejorVal) {
+      mejorVal = arr[i];
+      mejorIdx = i;
+    }
+  }
+  return mejorIdx;
+}
+
 export class RedNeuronalWeb {
   constructor(meta, bufferInt16) {
     this.meta = meta;
     this.numEntradas = meta.num_entradas;
-    this.capas = meta.capas.map((c) => {
-      const wLen = c.out * c.in;
-      const bLen = c.out;
-      const w = new Float32Array(wLen);
-      const b = new Float32Array(bLen);
-      for (let i = 0; i < wLen; i++) {
-        w[i] = bufferInt16[c.w_offset + i] * c.w_scale;
-      }
-      for (let i = 0; i < bLen; i++) {
-        b[i] = bufferInt16[c.b_offset + i] * c.b_scale;
-      }
-      return { inDim: c.in, outDim: c.out, w, b };
-    });
+    this.capas = meta.capas.map((c) => _decodificarCapa(c, bufferInt16));
+    this.capaSenal = meta.capa_senal ? _decodificarCapa(meta.capa_senal, bufferInt16) : null;
+    this.tieneComunicacion = Boolean(this.capaSenal);
   }
 
-  predecirQ(entrada) {
+  _propagarTronco(entrada) {
     let x = entrada;
-    for (let idx = 0; idx < this.capas.length; idx++) {
-      const { inDim, outDim, w, b } = this.capas[idx];
-      const out = new Float32Array(outDim);
-      const esUltima = idx === this.capas.length - 1;
-      for (let o = 0; o < outDim; o++) {
-        let suma = b[o];
-        const filaOff = o * inDim;
-        for (let i = 0; i < inDim; i++) {
-          suma += w[filaOff + i] * x[i];
-        }
-        out[o] = !esUltima && suma < 0 ? 0 : suma;
-      }
-      x = out;
+    // Capas ocultas compartidas (todas menos la última capa_salida)
+    for (let idx = 0; idx < this.capas.length - 1; idx++) {
+      x = _aplicarCapaLineal(this.capas[idx], x, true);
     }
     return x;
   }
 
+  predecirQ(entrada) {
+    const h = this._propagarTronco(entrada);
+    return _aplicarCapaLineal(this.capas[this.capas.length - 1], h, false);
+  }
+
   elegirAccion(entrada) {
-    const q = this.predecirQ(entrada);
-    let mejorAcc = 0;
-    let mejorVal = q[0];
-    for (let a = 1; a < q.length; a++) {
-      if (q[a] > mejorVal) {
-        mejorVal = q[a];
-        mejorAcc = a;
-      }
-    }
-    return mejorAcc;
+    return _argmax(this.predecirQ(entrada));
+  }
+
+  elegirDecisionCom(entrada) {
+    const h = this._propagarTronco(entrada);
+    const qMov = _aplicarCapaLineal(this.capas[this.capas.length - 1], h, false);
+    const accion = _argmax(qMov);
+    if (!this.capaSenal) return { accion, senal: 0 };
+    const qSen = _aplicarCapaLineal(this.capaSenal, h, false);
+    return { accion, senal: _argmax(qSen) };
   }
 }
 
@@ -392,11 +424,71 @@ export function extraerCaracteristicasBestia(estado) {
   return out;
 }
 
+function escribirComunicacion(out, offset, estado) {
+  const com = estado.comunicacion || {};
+  const mapa = estado.mapa;
+  const maxDist = FILAS + COLS;
+
+  // Inicializar bloque de 13 floats (dist por defecto = 1.0 en silencio)
+  for (let i = 0; i < NUM_CARACTERISTICAS_COM; i++) out[offset + i] = 0.0;
+  out[offset + 9] = 1.0;
+
+  let y = -1, x = -1;
+  for (let r = 0; r < FILAS && y === -1; r++) {
+    const rowOff = r * COLS;
+    for (let c = 0; c < COLS; c++) {
+      if (mapa[rowOff + c] === 8) { y = r; x = c; break; }
+    }
+  }
+
+  if (y !== -1 && com.pingActivo) {
+    const sim = com.simbolo | 0;
+    if (sim >= 1 && sim <= 3) {
+      out[offset + 0] = 1.0;
+      out[offset + sim] = 1.0;
+      out[offset + 4] = clamp(com.recencia || 0.0, 0.0, 1.0);
+      const dx = (com.x | 0) - x;
+      const dy = (com.y | 0) - y;
+      const dist = Math.abs(dx) + Math.abs(dy);
+      out[offset + 5] = dx / COLS;
+      out[offset + 6] = dy / FILAS;
+      out[offset + 7] = sign(dx);
+      out[offset + 8] = sign(dy);
+      out[offset + 9] = dist / maxDist;
+    }
+  }
+
+  const miSen = com.miUltimaSenal | 0;
+  if (miSen >= 1 && miSen <= 3) {
+    out[offset + 9 + miSen] = 1.0;
+  }
+}
+
+export function extraerCaracteristicasHeroeCom(estado) {
+  const base = extraerCaracteristicasHeroe(estado);
+  const out = new Float32Array(base.length + NUM_CARACTERISTICAS_COM);
+  out.set(base, 0);
+  escribirComunicacion(out, base.length, estado);
+  return out;
+}
+
+export function extraerCaracteristicasBestiaCom(estado) {
+  const base = extraerCaracteristicasBestia(estado);
+  const out = new Float32Array(base.length + NUM_CARACTERISTICAS_COM);
+  out.set(base, 0);
+  escribirComunicacion(out, base.length, estado);
+  return out;
+}
+
 export class BosqueSim {
-  constructor(numJugadores = 2) {
+  constructor(numJugadores = 2, { comunicacion = false, modoCooperativo = false } = {}) {
     this.columnas = COLS;
     this.filas = FILAS;
     this.numJugadores = numJugadores;
+    this.comunicacion = Boolean(comunicacion);
+    this.modoCooperativo = Boolean(modoCooperativo);
+    this.ttlSenal = 4;
+    this.costoSenal = 0.05;
     this.maxPasos = MAX_PASOS;
     this.radioNiebla = RADIO_NIEBLA;
     this.recompensaNiebla = 0.5;
@@ -404,6 +496,75 @@ export class BosqueSim {
     this.hpMaxHeroe = 2;
     this.metaRanking = 0;
     this.reset(0);
+  }
+
+  configurarModo({ comunicacion = false, modoCooperativo = false } = {}) {
+    this.comunicacion = Boolean(comunicacion);
+    this.modoCooperativo = Boolean(modoCooperativo);
+  }
+
+  _inicializarComunicacion() {
+    this.senalesHeroes = this.jugadores.map((j) => ({
+      simbolo: 0,
+      x: j.x,
+      y: j.y,
+      paso: -999,
+      ultimoTurno: 0,
+    }));
+    this.senalesBestias = this.criaturas.map((c) => ({
+      simbolo: 0,
+      x: c.x,
+      y: c.y,
+      paso: -999,
+      ultimoTurno: 0,
+    }));
+    this.eventosVozHeroes = [];
+  }
+
+  _registrarSenal(esBestia, idx, x, y, senal, recLista) {
+    const s = senal >= 1 && senal <= 3 ? (senal | 0) : 0;
+    const canal = esBestia ? this.senalesBestias : this.senalesHeroes;
+    if (idx >= canal.length) return;
+    canal[idx].ultimoTurno = s;
+    if (s > 0) {
+      canal[idx].simbolo = s;
+      canal[idx].x = x;
+      canal[idx].y = y;
+      canal[idx].paso = this.pasosActuales;
+      // Solo los héroes emiten voz de hormiga (los dragones permanecen en silencio)
+      if (this.comunicacion && !esBestia) {
+        this.eventosVozHeroes.push({ idx, sim: s });
+      }
+      if (this.comunicacion && this.costoSenal > 0) {
+        recLista[idx] -= this.costoSenal;
+      }
+    }
+  }
+
+  _obtenerInfoCom(esBestia, idx) {
+    const canal = esBestia ? this.senalesBestias : this.senalesHeroes;
+    const miUltimaSenal = idx < canal.length ? canal[idx].ultimoTurno : 0;
+    let mejor = null;
+    for (let k = 0; k < canal.length; k++) {
+      if (k === idx) continue;
+      const e = canal[k];
+      const edad = this.pasosActuales - e.paso;
+      if (e.simbolo > 0 && edad >= 0 && edad < this.ttlSenal) {
+        if (!mejor || e.paso > mejor.paso) mejor = e;
+      }
+    }
+    if (!mejor) {
+      return { pingActivo: false, simbolo: 0, x: 0, y: 0, recencia: 0.0, miUltimaSenal };
+    }
+    const edad = this.pasosActuales - mejor.paso;
+    return {
+      pingActivo: true,
+      simbolo: mejor.simbolo,
+      x: mejor.x,
+      y: mejor.y,
+      recencia: Math.max(0.0, 1.0 - edad / this.ttlSenal),
+      miUltimaSenal,
+    };
   }
 
   _key(x, y) {
@@ -549,10 +710,12 @@ export class BosqueSim {
     this.eventosUltimoPaso = [];
     this.exploradasFase3 = this.jugadores.map(() => new Set());
     this._inicializarMemoria();
+    this._inicializarComunicacion();
   }
 
-  step(acciones, accionesBestias) {
+  step(acciones, accionesBestias, senales = null, senalesBestias = null) {
     this.eventosUltimoPaso = [];
+    this.eventosVozHeroes = [];
     if (this.juegoTerminado) return true;
     this.pasosActuales += 1;
 
@@ -577,6 +740,10 @@ export class BosqueSim {
       j.x = mov.x;
       j.y = mov.y;
       this._registrarMov(false, i, j.x, j.y, acciones[i]);
+      if (this.comunicacion) {
+        const senI = senales && i < senales.length ? senales[i] : 0;
+        this._registrarSenal(false, i, j.x, j.y, senI, recH);
+      }
 
       if (xAnt === j.x && yAnt === j.y && acciones[i] !== 4) recH[i] -= 5;
       else recH[i] -= 1;
@@ -610,6 +777,11 @@ export class BosqueSim {
       if (j.x === this.salida.x && j.y === this.salida.y && !faseCambiada) {
         if (this.faseJuego === 1) {
           recH[i] += 100;
+          if (this.modoCooperativo) {
+            for (let k = 0; k < this.jugadores.length; k++) {
+              if (k !== i && this.jugadores[k].hp > 0) recH[k] += 70;
+            }
+          }
           this.frutas = [];
           for (let f = 0; f < this.numJugadores * 5; f++) this._generarFrutaNueva();
           const tmp = this.entrada;
@@ -620,6 +792,11 @@ export class BosqueSim {
           this.eventosUltimoPaso.push("cambio_fase");
         } else if (this.faseJuego === 2) {
           recH[i] += 200;
+          if (this.modoCooperativo) {
+            for (let k = 0; k < this.jugadores.length; k++) {
+              if (k !== i && this.jugadores[k].hp > 0) recH[k] += 150;
+            }
+          }
           const tmp = this.entrada;
           this.entrada = this.salida;
           this.salida = tmp;
@@ -630,6 +807,16 @@ export class BosqueSim {
           this.eventosUltimoPaso.push("entrada_niebla");
         } else if (this.faseJuego === 3) {
           recH[i] += 1000;
+          if (this.modoCooperativo) {
+            const compasVivos = [];
+            for (let k = 0; k < this.jugadores.length; k++) {
+              if (k !== i && this.jugadores[k].hp > 0) compasVivos.push(k);
+            }
+            if (compasVivos.length > 0) {
+              recH[i] += 200;
+              for (const k of compasVivos) recH[k] += 800;
+            }
+          }
           this.ganadorId = i;
           this.ganadorBando = "heroes";
           this.juegoTerminado = true;
@@ -656,6 +843,10 @@ export class BosqueSim {
       c.x = mov.x;
       c.y = mov.y;
       this._registrarMov(true, b, c.x, c.y, accB);
+      if (this.comunicacion) {
+        const senB = senalesBestias && b < senalesBestias.length ? senalesBestias[b] : 0;
+        this._registrarSenal(true, b, c.x, c.y, senB, recB);
+      }
 
       recB[b] += choco ? -5 : -1;
       if (vivosPos.length) {
@@ -692,11 +883,26 @@ export class BosqueSim {
         recH[i] -= 20;
         this.flashAlerta = 4;
         for (const b of tocadores) recB[b] += 150;
+        if (this.comunicacion || this.modoCooperativo) {
+          for (let otroB = 0; otroB < this.criaturas.length; otroB++) {
+            if (!tocadores.includes(otroB)) recB[otroB] += 40;
+          }
+        }
         if (j.hp <= 0) {
           recH[i] -= 50;
+          if (this.modoCooperativo) {
+            for (let k = 0; k < this.jugadores.length; k++) {
+              if (k !== i && this.jugadores[k].hp > 0) recH[k] -= 30;
+            }
+          }
           for (let f = 0; f < j.frutasComidas; f++) this._generarFrutaNueva();
           j.frutasComidas = 0;
           for (const b of tocadores) recB[b] += 400;
+          if (this.comunicacion || this.modoCooperativo) {
+            for (let otroB = 0; otroB < this.criaturas.length; otroB++) {
+              if (!tocadores.includes(otroB)) recB[otroB] += 100;
+            }
+          }
           this.eventosUltimoPaso.push("muerte_dragon");
         } else {
           this.eventosUltimoPaso.push("mordida_dragon");
@@ -780,6 +986,7 @@ export class BosqueSim {
         pasosActuales: this.pasosActuales,
         maxPasos: this.maxPasos,
         casillasUnicas: this._contarUnicas(this.visHeroes[i]),
+        comunicacion: this._obtenerInfoCom(false, i),
       };
     });
   }
@@ -822,6 +1029,7 @@ export class BosqueSim {
         pasosActuales: this.pasosActuales,
         maxPasos: this.maxPasos,
         casillasUnicas: this._contarUnicas(this.visBestias[b]),
+        comunicacion: this._obtenerInfoCom(true, b),
       };
     });
   }

@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 2,
+  "modo": "clasico",
   "record_top1": 1543.0,
   "ranking": {
     "campeon": [
@@ -48,6 +49,7 @@
       "etiqueta": "🏆 Campeón Top #1 (h1 · 1543.0 pts)",
       "archivo": "cerebro_campeon_top1.bin",
       "num_entradas": 242,
+      "tiene_comunicacion": false,
       "tamano_kb": 202.5,
       "capas": [
         {
@@ -89,6 +91,7 @@
       "etiqueta": "🏆 Campeón Top #2 (h1 · 1506.0 pts)",
       "archivo": "cerebro_campeon_top2.bin",
       "num_entradas": 242,
+      "tiene_comunicacion": false,
       "tamano_kb": 202.5,
       "capas": [
         {
@@ -130,6 +133,7 @@
       "etiqueta": "🏆 Campeón Top #3 (h0 · 1494.0 pts)",
       "archivo": "cerebro_campeon_top3.bin",
       "num_entradas": 242,
+      "tiene_comunicacion": false,
       "tamano_kb": 202.5,
       "capas": [
         {
@@ -171,6 +175,7 @@
       "etiqueta": "⭐ Élite Top #1 (h1 · 1392.7 pts)",
       "archivo": "cerebro_elite_top1.bin",
       "num_entradas": 242,
+      "tiene_comunicacion": false,
       "tamano_kb": 202.5,
       "capas": [
         {
@@ -212,6 +217,7 @@
       "etiqueta": "⭐ Élite Top #2 (h0 · 1322.8 pts)",
       "archivo": "cerebro_elite_top2.bin",
       "num_entradas": 242,
+      "tiene_comunicacion": false,
       "tamano_kb": 202.5,
       "capas": [
         {
@@ -253,6 +259,7 @@
       "etiqueta": "🗡️ Héroe h0 Final",
       "archivo": "cerebro_heroe_h0_final.bin",
       "num_entradas": 242,
+      "tiene_comunicacion": false,
       "tamano_kb": 202.5,
       "capas": [
         {
@@ -294,6 +301,7 @@
       "etiqueta": "🗡️ Héroe h1 Final",
       "archivo": "cerebro_heroe_h1_final.bin",
       "num_entradas": 242,
+      "tiene_comunicacion": false,
       "tamano_kb": 202.5,
       "capas": [
         {
@@ -337,6 +345,7 @@
       "etiqueta": "🐉 Dragón b0 Final",
       "archivo": "cerebro_bestia_b0_final.bin",
       "num_entradas": 230,
+      "tiene_comunicacion": false,
       "tamano_kb": 196.5,
       "capas": [
         {
@@ -378,6 +387,7 @@
       "etiqueta": "🐉 Dragón b1 Final",
       "archivo": "cerebro_bestia_b1_final.bin",
       "num_entradas": 230,
+      "tiene_comunicacion": false,
       "tamano_kb": 196.5,
       "capas": [
         {

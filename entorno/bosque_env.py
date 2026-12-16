@@ -4,14 +4,35 @@ import sys
 import numpy as np
 import pygame
 from entorno.sprites_bosque import BibliotecaSprites
+from entorno.sonidos_bosque import SintetizadorHormiga
+
+SIMBOLOS_SENAL = {0: "·", 1: "α", 2: "β", 3: "γ"}
+COLORES_SENAL = {
+    1: (64, 230, 255),   # α - Cian (Héroes)
+    2: (255, 206, 64),   # β - Ámbar (Héroes)
+    3: (244, 96, 255),   # γ - Magenta (Héroes)
+}
+
+# Lengua ancestral de los Dragones (canal independiente con glifos y paleta volcánica)
+SIMBOLOS_SENAL_BESTIA = {0: "·", 1: "Ω", 2: "Ψ", 3: "Δ"}
+COLORES_SENAL_BESTIA = {
+    1: (255, 75, 75),    # Ω - Lava Carmesí
+    2: (255, 140, 46),   # Ψ - Brasa Naranja
+    3: (78, 255, 122),   # Δ - Veneno Esmeralda
+}
+
 
 class BosqueEnv:
-    def __init__(self, num_jugadores):
+    def __init__(self, num_jugadores, comunicacion=False, modo_cooperativo=False):
         self.columnas = 20
         self.filas = 30
         self.num_jugadores = num_jugadores
+        self.comunicacion = bool(comunicacion)
+        self.modo_cooperativo = bool(modo_cooperativo)
+        self.ttl_senal = 4       # Turnos que resuena una señal emitida antes de desvanecerse
+        self.costo_senal = 0.05  # Pequeño costo vocal para evitar ruido constante sin sentido
         self.tamano_celda = 24
-        self.altura_hud = 48
+        self.altura_hud = 64 if self.comunicacion else 48
         self.frame_render = 0
         self.flash_alerta = 0
         self.juego_terminado = False
@@ -43,6 +64,87 @@ class BosqueEnv:
         self.historial_movs_bestias = []
         self.visitas_bestias = []
         self.ultimo_paso_bestias = []
+        self.senales_heroes = []
+        self.senales_bestias = []
+        self.eventos_sonido_heroes = []
+        self.sonidos = None
+
+    def alternar_silencio(self):
+        """Activa o silencia las voces de hormiga de los héroes (tecla M)."""
+        if self.sonidos is not None:
+            return self.sonidos.alternar_silencio()
+        return False
+
+    def _inicializar_comunicacion(self):
+        """Reinicia los canales de comunicación de héroes y bestias al iniciar partida."""
+        self.senales_heroes = [
+            {"simbolo": 0, "x": j["x"], "y": j["y"], "paso": -999, "ultimo_turno": 0}
+            for j in self.jugadores
+        ]
+        self.senales_bestias = [
+            {"simbolo": 0, "x": bx, "y": by, "paso": -999, "ultimo_turno": 0}
+            for (bx, by) in self.criaturas
+        ]
+        self.eventos_sonido_heroes = []
+
+    def _registrar_senal(self, es_bestia, idx, x, y, senal, recompensas_lista):
+        """Registra una señal emitida (0=Silencio, 1=α, 2=β, 3=γ) en el canal del equipo."""
+        s = int(senal) if senal is not None else 0
+        if s < 0 or s > 3:
+            s = 0
+        canal = self.senales_bestias if es_bestia else self.senales_heroes
+        if idx >= len(canal):
+            return
+        canal[idx]["ultimo_turno"] = s
+        if s > 0:
+            canal[idx]["simbolo"] = s
+            canal[idx]["x"] = int(x)
+            canal[idx]["y"] = int(y)
+            canal[idx]["paso"] = self.pasos_actuales
+            # Solo los héroes emiten voz de hormiga (los dragones permanecen en silencio)
+            if self.comunicacion and not es_bestia:
+                self.eventos_sonido_heroes.append((idx, s))
+            if self.comunicacion and self.costo_senal > 0.0:
+                recompensas_lista[idx] -= self.costo_senal
+
+    def _obtener_info_comunicacion(self, es_bestia, idx):
+        """
+        Devuelve el estado acústico que percibe el agente `idx` de sus compañeros de bando:
+        la señal más reciente aún vigente (dentro de `ttl_senal`) emitida por un compañero,
+        junto con el origen (x, y) desde donde sonó y su recencia [0, 1].
+        """
+        canal = self.senales_bestias if es_bestia else self.senales_heroes
+        mi_ultima = canal[idx]["ultimo_turno"] if idx < len(canal) else 0
+
+        mejor = None
+        for otro_idx, entry in enumerate(canal):
+            if otro_idx == idx:
+                continue
+            edad = self.pasos_actuales - entry["paso"]
+            if entry["simbolo"] > 0 and 0 <= edad < self.ttl_senal:
+                if mejor is None or entry["paso"] > mejor["paso"]:
+                    mejor = entry
+
+        if mejor is None:
+            return {
+                "ping_activo": False,
+                "simbolo": 0,
+                "x": 0,
+                "y": 0,
+                "recencia": 0.0,
+                "mi_ultima_senal": mi_ultima,
+            }
+
+        edad = self.pasos_actuales - mejor["paso"]
+        recencia = max(0.0, 1.0 - float(edad) / float(self.ttl_senal))
+        return {
+            "ping_activo": True,
+            "simbolo": int(mejor["simbolo"]),
+            "x": int(mejor["x"]),
+            "y": int(mejor["y"]),
+            "recencia": recencia,
+            "mi_ultima_senal": mi_ultima,
+        }
 
     def _inicializar_memoria_episodica(self):
         """Reinicia la memoria de 400 movimientos para cada héroe y cada bestia al iniciar partida."""
@@ -179,6 +281,7 @@ class BosqueEnv:
         self.puntuaciones_bestias = [0.0] * len(self.criaturas)
         self.exploradas_fase3 = [set() for _ in range(self.num_jugadores)]
         self._inicializar_memoria_episodica()
+        self._inicializar_comunicacion()
 
         return self.obtener_estado()
 
@@ -213,6 +316,11 @@ class BosqueEnv:
         """Lógica que se dispara cuando un jugador llega a 0 HP"""
         jugador = self.jugadores[i]
         recompensas[i] -= 50
+        # En modo cooperativo, perder al compañero también duele al equipo
+        if self.modo_cooperativo:
+            for k, otro in enumerate(self.jugadores):
+                if k != i and otro["hp"] > 0:
+                    recompensas[k] -= 30
         # print(f"¡Jugador {i} ha MUERTO!")
         # El bosque recupera las frutas
         for _ in range(jugador["frutas_comidas"]):
@@ -230,13 +338,14 @@ class BosqueEnv:
             self.puntuaciones_bestias[b_idx] += recompensas_bestias[b_idx]
         return self.obtener_estado(), recompensas, self.juego_terminado
 
-    def step(self, acciones, acciones_bestias=None):
+    def step(self, acciones, acciones_bestias=None, senales=None, senales_bestias=None):
         if self.juego_terminado:
             self.ultimas_recompensas_bestias = [0.0] * len(self.criaturas)
             return self.obtener_estado(), [0.0] * self.num_jugadores, True
         
         # NUEVO: Incrementar el contador de pasos en cada tick del juego
         self.pasos_actuales += 1
+        self.eventos_sonido_heroes = []
 
         recompensas = [0.0] * self.num_jugadores
         recompensas_bestias = [0.0] * len(self.criaturas)
@@ -281,6 +390,9 @@ class BosqueEnv:
             jugador["x"], jugador["y"] = self._mover_entidad(jugador["x"], jugador["y"], acciones[i])
             pos = (jugador["x"], jugador["y"])
             self._registrar_movimiento_memoria(False, i, jugador["x"], jugador["y"], acciones[i])
+            if self.comunicacion:
+                senal_i = senales[i] if (senales is not None and i < len(senales)) else 0
+                self._registrar_senal(False, i, jugador["x"], jugador["y"], senal_i, recompensas)
             
             # --- NUEVO SISTEMA DE PREMIOS Y CASTIGOS ---
             # Si intentó moverse pero se quedó en el mismo sitio (chocó con pared o árbol)
@@ -314,6 +426,10 @@ class BosqueEnv:
             if pos == self.salida and not fase_cambiada_este_turno:
                 if self.fase_juego == 1:
                     recompensas[i] += 100
+                    if self.modo_cooperativo:
+                        for k, otro in enumerate(self.jugadores):
+                            if k != i and otro["hp"] > 0:
+                                recompensas[k] += 70
                     # Regenerar todas las frutas sin duplicar coordenadas
                     self.frutas = []
                     for _ in range(self.num_jugadores * 5):
@@ -325,6 +441,10 @@ class BosqueEnv:
                     
                 elif self.fase_juego == 2:
                     recompensas[i] += 200
+                    if self.modo_cooperativo:
+                        for k, otro in enumerate(self.jugadores):
+                            if k != i and otro["hp"] > 0:
+                                recompensas[k] += 150
                     # Intercambiar Puertas nuevamente
                     self.entrada, self.salida = self.salida, self.entrada
                     self.fase_juego = 3
@@ -333,6 +453,15 @@ class BosqueEnv:
                     
                 elif self.fase_juego == 3:
                     recompensas[i] += 1000
+                    if self.modo_cooperativo:
+                        companeros_vivos = [
+                            k for k, otro in enumerate(self.jugadores) if k != i and otro["hp"] > 0
+                        ]
+                        if companeros_vivos:
+                            # Sinergia de equipo: nadie queda atrás
+                            recompensas[i] += 200
+                            for k in companeros_vivos:
+                                recompensas[k] += 800
                     self.ganador_id = i # Registramos quién fue el campeón
                     self.ganador_bando = "heroes"
                     self.juego_terminado = True
@@ -358,6 +487,9 @@ class BosqueEnv:
             )
             nx, ny = self._mover_entidad(cx, cy, accion_b)
             self._registrar_movimiento_memoria(True, b_idx, nx, ny, accion_b)
+            if self.comunicacion:
+                senal_b = senales_bestias[b_idx] if (senales_bestias is not None and b_idx < len(senales_bestias)) else 0
+                self._registrar_senal(True, b_idx, nx, ny, senal_b, recompensas_bestias)
 
             # Castigo por chocar con árbol/borde o por paso del tiempo
             if nx == cx and ny == cy and accion_b != 4:
@@ -410,10 +542,18 @@ class BosqueEnv:
                     self.flash_alerta = 3
                     for b_idx in bestias_que_tocaron:
                         recompensas_bestias[b_idx] += 150.0  # Premio por tocar/morder al héroe
+                    if self.comunicacion or self.modo_cooperativo:
+                        for otro_b in range(len(self.criaturas)):
+                            if otro_b not in bestias_que_tocaron:
+                                recompensas_bestias[otro_b] += 40.0  # Asistencia de manada
                     if jugador["hp"] <= 0:
                         self._matar_jugador(i, recompensas)
                         for b_idx in bestias_que_tocaron:
                             recompensas_bestias[b_idx] += 400.0  # Gran premio por eliminar al héroe
+                        if self.comunicacion or self.modo_cooperativo:
+                            for otro_b in range(len(self.criaturas)):
+                                if otro_b not in bestias_que_tocaron:
+                                    recompensas_bestias[otro_b] += 100.0  # Asistencia en eliminación
 
         # NUEVO CONDICIONAL DE CIERRE:
         # A. Si todos los héroes murieron, ¡GANAN LAS BESTIAS!
@@ -496,6 +636,7 @@ class BosqueEnv:
                     "pasos_actuales": self.pasos_actuales,
                     "max_pasos": self.max_pasos,
                     "casillas_unicas": int(np.count_nonzero(self.visitas_bestias[b_idx])),
+                    "comunicacion": self._obtener_info_comunicacion(True, b_idx),
                 }
             )
 
@@ -577,6 +718,7 @@ class BosqueEnv:
                 "pasos_actuales": self.pasos_actuales,
                 "max_pasos": self.max_pasos,
                 "casillas_unicas": int(np.count_nonzero(self.visitas_heroes[i])),
+                "comunicacion": self._obtener_info_comunicacion(False, i),
             }
             
             estados_jugadores.append(estado_personal)
@@ -605,10 +747,21 @@ class BosqueEnv:
             self.sombra_explorada.set_alpha(135)
             self.sombra_explorada.fill((14, 22, 34))
 
+            if self.comunicacion:
+                self.sonidos = SintetizadorHormiga()
+
         for evento in pygame.event.get():
             if evento.type == pygame.QUIT:
                 pygame.quit()
                 sys.exit()
+            elif evento.type == pygame.KEYDOWN and evento.key == pygame.K_m:
+                self.alternar_silencio()
+
+        # Reproducir voces de hormiga de los héroes que hablaron en este turno (dragones mudos)
+        if self.comunicacion and self.sonidos is not None and self.eventos_sonido_heroes:
+            for h_idx, sim in self.eventos_sonido_heroes:
+                self.sonidos.reproducir_heroe(h_idx, sim)
+            self.eventos_sonido_heroes = []
 
         self.frame_render += 1
         y_off = self.altura_hud
@@ -645,6 +798,42 @@ class BosqueEnv:
             pts_j = j.get("puntuacion_actual", 0.0)
             info_j = self.fuente_hud_peq.render(f"Pts:{pts_j:5.0f} F:{j['frutas_comidas']}", True, (226, 226, 232))
             self.pantalla.blit(info_j, (col_x, 26))
+
+        # Barra de señales emergentes en el HUD cuando la comunicación está activa
+        if self.comunicacion:
+            pygame.draw.line(self.pantalla, (58, 52, 74), (0, 44), (ancho_mapa, 44), 1)
+            etiq_com = self.fuente_hud_peq.render("COM:", True, (180, 186, 210))
+            self.pantalla.blit(etiq_com, (10, 47))
+
+            def _simbolo_activo(entry):
+                edad = self.pasos_actuales - entry["paso"]
+                if entry["simbolo"] > 0 and 0 <= edad < self.ttl_senal:
+                    return entry["simbolo"]
+                return 0
+
+            cx_hud = 52
+            slots_hud = []
+            for idx_h, sh in enumerate(self.senales_heroes[:2]):
+                slots_hud.append((f"H{idx_h}", _simbolo_activo(sh), (110, 215, 145), False))
+            for idx_b, sb in enumerate(self.senales_bestias[:2]):
+                slots_hud.append((f"B{idx_b}", _simbolo_activo(sb), (240, 128, 118), True))
+
+            for nombre_slot, sim_s, col_lbl, es_bestia_slot in slots_hud:
+                lbl_surf = self.fuente_hud_peq.render(f"{nombre_slot}:", True, col_lbl)
+                self.pantalla.blit(lbl_surf, (cx_hud, 47))
+                cx_hud += lbl_surf.get_width() + 2
+                paleta_col = COLORES_SENAL_BESTIA if es_bestia_slot else COLORES_SENAL
+                paleta_sim = SIMBOLOS_SENAL_BESTIA if es_bestia_slot else SIMBOLOS_SENAL
+                col_s = paleta_col.get(sim_s, (110, 115, 130))
+                txt_s = paleta_sim.get(sim_s, "·")
+                sim_surf = self.fuente_hud_peq.render(txt_s, True, col_s)
+                self.pantalla.blit(sim_surf, (cx_hud, 47))
+                cx_hud += 28
+
+            sfx_txt = "[M:MUTE]" if (self.sonidos is not None and self.sonidos.silenciado) else "[M:SFX]"
+            sfx_col = (210, 110, 110) if (self.sonidos is not None and self.sonidos.silenciado) else (150, 215, 175)
+            leyenda = self.fuente_hud_peq.render(sfx_txt, True, sfx_col)
+            self.pantalla.blit(leyenda, (ancho_mapa - leyenda.get_width() - 10, 47))
 
         # --- 3. DIBUJAR TERRENO DEL BOSQUE ---
         def pos_px(coordenada):
@@ -712,6 +901,66 @@ class BosqueEnv:
                     if not visible:
                         sombra = self.sombra_explorada if (x, y) in exploradas_global else self.sombra_virgen
                         self.pantalla.blit(sombra, (x * self.tamano_celda, py))
+
+        # --- 5. ONDAS SONORAS Y BURBUJAS DE COMUNICACIÓN EMERGENTE (atraviesan la niebla) ---
+        if self.comunicacion:
+            capa_ondas = pygame.Surface((ancho_mapa, alto_mapa), pygame.SRCALPHA)
+            emisores = [
+                ("H", idx, entry, False) for idx, entry in enumerate(self.senales_heroes)
+            ] + [
+                ("B", idx, entry, True) for idx, entry in enumerate(self.senales_bestias)
+            ]
+            for pref, idx_e, entry, es_dragon in emisores:
+                edad = self.pasos_actuales - entry["paso"]
+                sim = entry["simbolo"]
+                if sim > 0 and 0 <= edad < self.ttl_senal:
+                    paleta_col = COLORES_SENAL_BESTIA if es_dragon else COLORES_SENAL
+                    paleta_sim = SIMBOLOS_SENAL_BESTIA if es_dragon else SIMBOLOS_SENAL
+                    color_rgb = paleta_col.get(sim, (220, 220, 220))
+                    rec = max(0.2, 1.0 - float(edad) / float(self.ttl_senal))
+                    cx_px = entry["x"] * self.tamano_celda + self.tamano_celda // 2
+                    cy_px = entry["y"] * self.tamano_celda + self.tamano_celda // 2
+                    radio_base = int(12 + edad * 11 + (self.frame_render % 4))
+                    alpha_ext = int(185 * rec)
+
+                    if es_dragon:
+                        # Onda angular (rombo rúnico) para la lengua ancestral dracónica
+                        pts_ext = [
+                            (cx_px, cy_px - radio_base),
+                            (cx_px + radio_base, cy_px),
+                            (cx_px, cy_px + radio_base),
+                            (cx_px - radio_base, cy_px),
+                        ]
+                        pygame.draw.polygon(capa_ondas, (*color_rgb, alpha_ext), pts_ext, 2)
+                        if edad <= 1:
+                            r_int = max(6, radio_base - 8)
+                            pts_int = [
+                                (cx_px, cy_px - r_int),
+                                (cx_px + r_int, cy_px),
+                                (cx_px, cy_px + r_int),
+                                (cx_px - r_int, cy_px),
+                            ]
+                            pygame.draw.polygon(capa_ondas, (*color_rgb, int(110 * rec)), pts_int, 1)
+                    else:
+                        # Onda circular suave para las voces de los héroes
+                        pygame.draw.circle(capa_ondas, (*color_rgb, alpha_ext), (cx_px, cy_px), radio_base, 2)
+                        if edad <= 1:
+                            pygame.draw.circle(
+                                capa_ondas, (*color_rgb, int(110 * rec)), (cx_px, cy_px), max(6, radio_base - 8), 1
+                            )
+
+                    # Etiqueta/burbuja compacta sobre el emisor
+                    txt_badge = f"{pref}{idx_e}:{paleta_sim[sim]}"
+                    surf_txt = self.fuente_hud_peq.render(txt_badge, True, color_rgb)
+                    bw = surf_txt.get_width() + 6
+                    bh = surf_txt.get_height() + 2
+                    bx_pill = max(2, min(ancho_mapa - bw - 2, cx_px - bw // 2))
+                    by_pill = max(2, cy_px - self.tamano_celda // 2 - bh - 2)
+                    pygame.draw.rect(capa_ondas, (16, 16, 26, int(215 * rec)), (bx_pill, by_pill, bw, bh), border_radius=4)
+                    pygame.draw.rect(capa_ondas, (*color_rgb, int(220 * rec)), (bx_pill, by_pill, bw, bh), 1, border_radius=4)
+                    capa_ondas.blit(surf_txt, (bx_pill + 3, by_pill + 1))
+
+            self.pantalla.blit(capa_ondas, (0, y_off))
 
         # Destello rojo breve en el borde si un dragón lanzó ataque global en una puerta
         if self.flash_alerta > 0:

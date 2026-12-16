@@ -13,7 +13,10 @@ import torch
 
 CARPETA_ORIGEN = "cerebros_guardados"
 CARPETA_DESTINO = os.path.join("docs", "cerebros")
+CARPETA_ORIGEN_COM = "cerebros_guardados_com"
+CARPETA_DESTINO_COM = os.path.join("docs", "cerebros_com")
 CAPAS_ORDEN = ["capa_entrada", "capa_oculta_1", "capa_oculta_2", "capa_salida"]
+CAPA_SENAL = "capa_senal"
 
 
 def _cuantizar_int16(tensor):
@@ -41,15 +44,19 @@ def _etiqueta_amigable(nombre_base, info_ranking):
     return nombre_base
 
 
-def exportar_todos():
-    os.makedirs(CARPETA_DESTINO, exist_ok=True)
+def exportar_carpeta(carpeta_origen, carpeta_destino, etiqueta_modo="base"):
+    if not os.path.isdir(carpeta_origen):
+        print(f"[!] Carpeta no encontrada ({etiqueta_modo}): {carpeta_origen}/ (se omite)")
+        return
+
+    os.makedirs(carpeta_destino, exist_ok=True)
 
     # Limpiar .bin previos para no dejar archivos huérfanos
-    for viejo in glob.glob(os.path.join(CARPETA_DESTINO, "*.bin")):
+    for viejo in glob.glob(os.path.join(carpeta_destino, "*.bin")):
         os.remove(viejo)
 
     # Leer Hall of Fame si existe
-    ruta_ranking = os.path.join(CARPETA_ORIGEN, "ranking_cerebros.json")
+    ruta_ranking = os.path.join(carpeta_origen, "ranking_cerebros.json")
     ranking_raw = {"campeon": [], "elite": []}
     info_ranking = {}
     if os.path.exists(ruta_ranking):
@@ -69,18 +76,20 @@ def exportar_todos():
     record_top1 = float(ranking_raw["campeon"][0]["puntuacion"]) if ranking_raw.get("campeon") else 0.0
 
     catalogo = {
-        "version": 1,
+        "version": 2,
+        "modo": etiqueta_modo,
         "record_top1": record_top1,
         "ranking": ranking_raw,
         "heroes": [],
         "bestias": [],
     }
 
-    archivos_pth = sorted(glob.glob(os.path.join(CARPETA_ORIGEN, "*.pth")))
+    archivos_pth = sorted(glob.glob(os.path.join(carpeta_origen, "*.pth")))
     if not archivos_pth:
-        print(f"[!] No se encontraron archivos .pth en {CARPETA_ORIGEN}/")
+        print(f"[!] No se encontraron archivos .pth en {carpeta_origen}/")
         return
 
+    print(f"\n[*] Exportando cerebros ({etiqueta_modo}): {carpeta_origen}/ -> {carpeta_destino}/")
     for ruta_pth in archivos_pth:
         nombre_archivo = os.path.basename(ruta_pth)
         nombre_base = os.path.splitext(nombre_archivo)[0]
@@ -90,7 +99,8 @@ def exportar_todos():
         capas_meta = []
         offset = 0
 
-        for nombre_capa in CAPAS_ORDEN:
+        def _empaquetar_capa(nombre_capa):
+            nonlocal offset
             w = sd[f"{nombre_capa}.weight"]
             b = sd[f"{nombre_capa}.bias"]
             out_dim, in_dim = int(w.shape[0]), int(w.shape[1])
@@ -106,19 +116,23 @@ def exportar_todos():
             b_offset = offset
             offset += bq.size
 
-            capas_meta.append(
-                {
-                    "in": in_dim,
-                    "out": out_dim,
-                    "w_offset": w_offset,
-                    "w_scale": round(w_esc, 10),
-                    "b_offset": b_offset,
-                    "b_scale": round(b_esc, 10),
-                }
-            )
+            return {
+                "in": in_dim,
+                "out": out_dim,
+                "w_offset": w_offset,
+                "w_scale": round(w_esc, 10),
+                "b_offset": b_offset,
+                "b_scale": round(b_esc, 10),
+            }
+
+        for nombre_capa in CAPAS_ORDEN:
+            capas_meta.append(_empaquetar_capa(nombre_capa))
+
+        tiene_com = f"{CAPA_SENAL}.weight" in sd
+        capa_senal_meta = _empaquetar_capa(CAPA_SENAL) if tiene_com else None
 
         nombre_bin = f"{nombre_base}.bin"
-        ruta_bin = os.path.join(CARPETA_DESTINO, nombre_bin)
+        ruta_bin = os.path.join(carpeta_destino, nombre_bin)
         with open(ruta_bin, "wb") as fb:
             for bloque in bloques:
                 fb.write(bloque)
@@ -130,15 +144,23 @@ def exportar_todos():
             "etiqueta": _etiqueta_amigable(nombre_base, info_ranking),
             "archivo": nombre_bin,
             "num_entradas": capas_meta[0]["in"],
+            "tiene_comunicacion": tiene_com,
             "tamano_kb": tam_kb,
             "capas": capas_meta,
         }
+        if capa_senal_meta is not None:
+            entrada["capa_senal"] = capa_senal_meta
+
         if rol == "bestia":
             catalogo["bestias"].append(entrada)
         else:
             catalogo["heroes"].append(entrada)
 
-        print(f"  [OK] {nombre_archivo} -> docs/cerebros/{nombre_bin} ({tam_kb} KB, {capas_meta[0]['in']} entradas)")
+        com_tag = " + señales α/β/γ" if tiene_com else ""
+        print(
+            f"  [OK] {nombre_archivo} -> {carpeta_destino}/{nombre_bin} "
+            f"({tam_kb} KB, {capas_meta[0]['in']} entradas{com_tag})"
+        )
 
     # Ordenar héroes poniendo primero Top 1..3, Élites 1..2 y luego Finales
     def orden_heroe(item):
@@ -152,14 +174,19 @@ def exportar_todos():
     catalogo["heroes"].sort(key=orden_heroe)
     catalogo["bestias"].sort(key=lambda x: x["id"])
 
-    ruta_catalogo = os.path.join(CARPETA_DESTINO, "catalogo.json")
+    ruta_catalogo = os.path.join(carpeta_destino, "catalogo.json")
     with open(ruta_catalogo, "w", encoding="utf-8") as fc:
         json.dump(catalogo, fc, indent=2, ensure_ascii=False)
 
     print(
-        f"\n[*] Exportación lista: {len(catalogo['heroes'])} héroes y "
-        f"{len(catalogo['bestias'])} bestias en {CARPETA_DESTINO}/"
+        f"[*] Exportación ({etiqueta_modo}) lista: {len(catalogo['heroes'])} héroes y "
+        f"{len(catalogo['bestias'])} bestias en {carpeta_destino}/"
     )
+
+
+def exportar_todos():
+    exportar_carpeta(CARPETA_ORIGEN, CARPETA_DESTINO, etiqueta_modo="clasico")
+    exportar_carpeta(CARPETA_ORIGEN_COM, CARPETA_DESTINO_COM, etiqueta_modo="comunicacion")
 
 
 if __name__ == "__main__":

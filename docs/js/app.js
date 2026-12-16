@@ -3,11 +3,17 @@ import {
   CargadorCerebros,
   extraerCaracteristicasHeroe,
   extraerCaracteristicasBestia,
-} from "./bosque_engine.js?v=5";
-import { SpritesWeb } from "./sprites_web.js?v=5";
-import { AudioBosque } from "./audio_bosque.js?v=5";
+  extraerCaracteristicasHeroeCom,
+  extraerCaracteristicasBestiaCom,
+  SIMBOLOS_SENAL,
+  COLORES_SENAL,
+  SIMBOLOS_SENAL_BESTIA,
+  COLORES_SENAL_BESTIA,
+} from "./bosque_engine.js?v=7";
+import { SpritesWeb } from "./sprites_web.js?v=7";
+import { AudioBosque } from "./audio_bosque.js?v=7";
 
-const APP_VERSION = "2026.12.13-v5";
+const APP_VERSION = "2026.12.15-v7";
 const URL_PUBLICA = "https://felixlares.github.io/nano_ia/";
 
 const TAM = 24;
@@ -16,8 +22,9 @@ const ctx = canvas.getContext("2d");
 ctx.imageSmoothingEnabled = false;
 
 const sprites = new SpritesWeb(TAM);
-const sim = new BosqueSim(2);
-const cargador = new CargadorCerebros("cerebros");
+const sim = new BosqueSim(2, { comunicacion: true, modoCooperativo: true });
+const cargadorClasico = new CargadorCerebros("cerebros");
+const cargadorCom = new CargadorCerebros("cerebros_com");
 const audio = new AudioBosque();
 
 const ui = {
@@ -31,6 +38,14 @@ const ui = {
   h1Pts: document.getElementById("h1Pts"),
   btnModoIA: document.getElementById("btnModoIA"),
   btnModoJugar: document.getElementById("btnModoJugar"),
+  btnModoCom: document.getElementById("btnModoCom"),
+  hudComBar: document.getElementById("hudComBar"),
+  comH0: document.getElementById("comH0"),
+  comH1: document.getElementById("comH1"),
+  comB0: document.getElementById("comB0"),
+  comB1: document.getElementById("comB1"),
+  pingZona: document.getElementById("pingZona"),
+  pingBtns: [...document.querySelectorAll(".ping-btn")],
   btnPausa: document.getElementById("btnPausa"),
   btnReiniciar: document.getElementById("btnReiniciar"),
   btnVelocidad: document.getElementById("btnVelocidad"),
@@ -60,6 +75,8 @@ const ui = {
 
 const estadoApp = {
   modo: "ia", // "ia" | "jugar"
+  comunicacion: true,
+  comDisponible: false,
   pausado: false,
   velocidadIdx: 0,
   velocidadesIA: [
@@ -76,11 +93,26 @@ const estadoApp = {
   redes: { h0: null, h1: null, b0: null, b1: null },
   selecciones: { h0: "", h1: "", b0: "", b1: "" },
   colaAccionesH0: [],
+  senalPendienteH0: 0,
   accionMantenerH0: null,
   pasosUsuario: 0,
   timerLoop: null,
   timerAutoReset: null,
 };
+
+function cargadorActivo() {
+  return estadoApp.comunicacion ? cargadorCom : cargadorClasico;
+}
+
+function textoEstadoPie() {
+  const modoStr = estadoApp.comunicacion ? "🗣️ COM (αβγ vs ΩΨΔ)" : "Clásico";
+  if (!audio.desbloqueado) {
+    return `v7 · ${modoStr} · Toca la pantalla para activar sonido`;
+  }
+  return audio.habilitado
+    ? `v7 · ${modoStr} · Audio 🔊`
+    : `v7 · ${modoStr} · Audio silenciado 🔇`;
+}
 
 function obtenerVelocidadActual() {
   const tabla = estadoApp.modo === "jugar" ? estadoApp.velocidadesJugar : estadoApp.velocidadesIA;
@@ -110,6 +142,24 @@ function actualizarHUD() {
   ui.h0Pts.textContent = `${Math.round(h0.puntuacionActual)} pts · 🍎${h0.frutasComidas}`;
   ui.h1Hp.innerHTML = renderizarCorazones(h1.hp);
   ui.h1Pts.textContent = `${Math.round(h1.puntuacionActual)} pts · 🍎${h1.frutasComidas}`;
+
+  ui.hudComBar.classList.toggle("oculto", !estadoApp.comunicacion);
+  if (estadoApp.comunicacion) {
+    const actualizarSlot = (el, entry, esBestia) => {
+      if (!el || !entry) return;
+      const edad = sim.pasosActuales - entry.paso;
+      const activo = entry.simbolo > 0 && edad >= 0 && edad < sim.ttlSenal;
+      const simCod = activo ? entry.simbolo : 0;
+      const paletaSim = esBestia ? SIMBOLOS_SENAL_BESTIA : SIMBOLOS_SENAL;
+      const paletaCol = esBestia ? COLORES_SENAL_BESTIA : COLORES_SENAL;
+      el.textContent = paletaSim[simCod] || "·";
+      el.style.color = activo ? paletaCol[simCod] : "";
+    };
+    actualizarSlot(ui.comH0, sim.senalesHeroes?.[0], false);
+    actualizarSlot(ui.comH1, sim.senalesHeroes?.[1], false);
+    actualizarSlot(ui.comB0, sim.senalesBestias?.[0], true);
+    actualizarSlot(ui.comB1, sim.senalesBestias?.[1], true);
+  }
 }
 
 function dibujarBosque() {
@@ -207,6 +257,77 @@ function dibujarBosque() {
     }
   }
 
+  // 7b. Ondas sonoras y burbujas de Comunicación Emergente (atraviesan la niebla)
+  if (estadoApp.comunicacion) {
+    const emisores = [
+      ...(sim.senalesHeroes || []).map((entry, idx) => ({ pref: "H", idx, entry, esDragon: false })),
+      ...(sim.senalesBestias || []).map((entry, idx) => ({ pref: "B", idx, entry, esDragon: true })),
+    ];
+    for (const { pref, idx, entry, esDragon } of emisores) {
+      const edad = sim.pasosActuales - entry.paso;
+      const simCod = entry.simbolo;
+      if (simCod > 0 && edad >= 0 && edad < sim.ttlSenal) {
+        const paletaCol = esDragon ? COLORES_SENAL_BESTIA : COLORES_SENAL;
+        const paletaSim = esDragon ? SIMBOLOS_SENAL_BESTIA : SIMBOLOS_SENAL;
+        const color = paletaCol[simCod] || "#e0e0e0";
+        const rec = Math.max(0.2, 1.0 - edad / sim.ttlSenal);
+        const cx = entry.x * TAM + TAM / 2;
+        const cy = entry.y * TAM + TAM / 2;
+        const radio = 12 + edad * 11 + (estadoApp.frameRender % 4);
+
+        const trazarOnda = (r) => {
+          ctx.beginPath();
+          if (esDragon) {
+            // Rombo rúnico ancestral para los Dragones
+            ctx.moveTo(cx, cy - r);
+            ctx.lineTo(cx + r, cy);
+            ctx.lineTo(cx, cy + r);
+            ctx.lineTo(cx - r, cy);
+            ctx.closePath();
+          } else {
+            // Onda circular suave para los Héroes
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          }
+          ctx.stroke();
+        };
+
+        ctx.save();
+        ctx.globalAlpha = 0.78 * rec;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        trazarOnda(radio);
+
+        if (edad <= 1) {
+          ctx.globalAlpha = 0.45 * rec;
+          ctx.lineWidth = 1;
+          trazarOnda(Math.max(6, radio - 8));
+        }
+
+        // Burbuja compacta sobre el emisor (H0:α / B1:Ψ)
+        const txt = `${pref}${idx}:${paletaSim[simCod]}`;
+        ctx.font = "bold 11px ui-monospace, Consolas, monospace";
+        const tw = ctx.measureText(txt).width;
+        const bw = tw + 8;
+        const bh = 15;
+        const bx = Math.max(2, Math.min(canvas.width - bw - 2, Math.round(cx - bw / 2)));
+        const by = Math.max(2, Math.round(cy - TAM / 2 - bh - 3));
+
+        ctx.globalAlpha = 0.88 * rec;
+        ctx.fillStyle = "#10101a";
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+
+        ctx.globalAlpha = Math.min(1.0, rec + 0.15);
+        ctx.fillStyle = color;
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, bx + 4, by + bh / 2 + 0.5);
+        ctx.restore();
+      }
+    }
+  }
+
   // 8. Destello rojo si un dragón golpeó a un héroe
   if (sim.flashAlerta > 0) {
     ctx.strokeStyle = "#eb3434";
@@ -218,17 +339,33 @@ function dibujarBosque() {
   actualizarHUD();
 }
 
-function decidirAccionHeroe(idx, estadosH) {
-  if (sim.jugadores[idx].hp <= 0) return 4;
+function decidirHeroe(idx, estadosH) {
+  if (sim.jugadores[idx].hp <= 0) return { accion: 4, senal: 0 };
   const red = idx === 0 ? estadoApp.redes.h0 : estadoApp.redes.h1;
-  if (!red) return Math.floor(Math.random() * 5);
-  return red.elegirAccion(extraerCaracteristicasHeroe(estadosH[idx]));
+  if (!red) {
+    return {
+      accion: Math.floor(Math.random() * 5),
+      senal: estadoApp.comunicacion ? Math.floor(Math.random() * 4) : 0,
+    };
+  }
+  if (estadoApp.comunicacion && red.tieneComunicacion) {
+    return red.elegirDecisionCom(extraerCaracteristicasHeroeCom(estadosH[idx]));
+  }
+  return { accion: red.elegirAccion(extraerCaracteristicasHeroe(estadosH[idx])), senal: 0 };
 }
 
-function decidirAccionBestia(idx, estadosB) {
+function decidirBestia(idx, estadosB) {
   const red = idx === 0 ? estadoApp.redes.b0 : estadoApp.redes.b1;
-  if (!red) return Math.floor(Math.random() * 5);
-  return red.elegirAccion(extraerCaracteristicasBestia(estadosB[idx]));
+  if (!red) {
+    return {
+      accion: Math.floor(Math.random() * 5),
+      senal: estadoApp.comunicacion ? Math.floor(Math.random() * 4) : 0,
+    };
+  }
+  if (estadoApp.comunicacion && red.tieneComunicacion) {
+    return red.elegirDecisionCom(extraerCaracteristicasBestiaCom(estadosB[idx]));
+  }
+  return { accion: red.elegirAccion(extraerCaracteristicasBestia(estadosB[idx])), senal: 0 };
 }
 
 function mostrarFinPartida() {
@@ -259,8 +396,6 @@ function mostrarFinPartida() {
 
 function reproducirEventosPaso() {
   const evs = sim.eventosUltimoPaso || [];
-  if (evs.length === 0) return;
-
   if (evs.includes("fruta")) audio.sonidoFruta();
   if (evs.includes("cambio_fase")) audio.sonidoDescubrimiento();
   if (evs.includes("entrada_niebla")) audio.establecerMusica("terror");
@@ -270,6 +405,13 @@ function reproducirEventosPaso() {
     audio.sonidoMordidaDragon();
   }
   if (evs.includes("victoria_heroes")) audio.sonidoVictoria();
+
+  // Voces de hormiga solo para los Héroes (los Dragones no emiten voz por ahora)
+  if (estadoApp.comunicacion && sim.eventosVozHeroes && sim.eventosVozHeroes.length > 0) {
+    for (const voz of sim.eventosVozHeroes) {
+      audio.sonidoHormigaHeroe(voz.idx, voz.sim);
+    }
+  }
 }
 
 function avanzarTurno() {
@@ -279,6 +421,7 @@ function avanzarTurno() {
   const estadosB = sim.obtenerEstadosBestias();
 
   let accH0;
+  let senH0 = 0;
   if (estadoApp.modo === "jugar") {
     if (sim.jugadores[0].hp > 0) {
       if (estadoApp.colaAccionesH0.length > 0) {
@@ -289,18 +432,29 @@ function avanzarTurno() {
         accH0 = 4; // Si el usuario no se mueve, se queda quieto pero el reloj y las IAs continúan
       }
       if (accH0 !== 4) estadoApp.pasosUsuario += 1;
+      if (estadoApp.comunicacion && estadoApp.senalPendienteH0 > 0) {
+        senH0 = estadoApp.senalPendienteH0;
+        estadoApp.senalPendienteH0 = 0;
+      }
     } else {
       accH0 = 4;
     }
   } else {
-    accH0 = decidirAccionHeroe(0, estadosH);
+    const decH0 = decidirHeroe(0, estadosH);
+    accH0 = decH0.accion;
+    senH0 = decH0.senal;
   }
 
-  const accH1 = decidirAccionHeroe(1, estadosH);
-  const accB0 = decidirAccionBestia(0, estadosB);
-  const accB1 = decidirAccionBestia(1, estadosB);
+  const decH1 = decidirHeroe(1, estadosH);
+  const decB0 = decidirBestia(0, estadosB);
+  const decB1 = decidirBestia(1, estadosB);
 
-  const terminado = sim.step([accH0, accH1], [accB0, accB1]);
+  const terminado = sim.step(
+    [accH0, decH1.accion],
+    [decB0.accion, decB1.accion],
+    estadoApp.comunicacion ? [senH0, decH1.senal] : null,
+    estadoApp.comunicacion ? [decB0.senal, decB1.senal] : null
+  );
   reproducirEventosPaso();
   dibujarBosque();
 
@@ -333,25 +487,76 @@ function programarBucle() {
 function reiniciarPartida() {
   clearTimeout(estadoApp.timerAutoReset);
   estadoApp.colaAccionesH0 = [];
+  estadoApp.senalPendienteH0 = 0;
   estadoApp.accionMantenerH0 = null;
   estadoApp.pasosUsuario = 0;
   ui.bannerOverlay.classList.add("oculto");
-  sim.reset(cargador.catalogo?.record_top1 || 0);
+  sim.configurarModo({
+    comunicacion: estadoApp.comunicacion,
+    modoCooperativo: estadoApp.comunicacion,
+  });
+  sim.reset(cargadorActivo().catalogo?.record_top1 || 0);
   audio.establecerMusica("leyenda");
   dibujarBosque();
   programarBucle();
+}
+
+function actualizarVisibilidadPing() {
+  if (!ui.pingZona) return;
+  const mostrar = estadoApp.modo === "jugar" && estadoApp.comunicacion;
+  ui.pingZona.classList.toggle("oculto", !mostrar);
 }
 
 function cambiarModo(nuevoModo) {
   estadoApp.modo = nuevoModo;
   estadoApp.pausado = false;
   estadoApp.colaAccionesH0 = [];
+  estadoApp.senalPendienteH0 = 0;
   estadoApp.accionMantenerH0 = null;
   ui.btnPausa.textContent = "⏸️ Pausar";
   ui.btnModoIA.classList.toggle("activo", nuevoModo === "ia");
   ui.btnModoJugar.classList.toggle("activo", nuevoModo === "jugar");
   ui.dpadZona.classList.toggle("oculto", nuevoModo !== "jugar");
+  actualizarVisibilidadPing();
   ui.selH0.disabled = nuevoModo === "jugar";
+  reiniciarPartida();
+}
+
+async function cargarModoCerebros(usarCom) {
+  estadoApp.comunicacion = Boolean(usarCom) && estadoApp.comDisponible;
+  ui.btnModoCom.classList.toggle("activo", estadoApp.comunicacion);
+  ui.btnModoCom.textContent = estadoApp.comunicacion ? "🗣️ COM" : "🌲 Clásico";
+  actualizarVisibilidadPing();
+
+  const carg = cargadorActivo();
+  if (!carg.catalogo) {
+    await carg.cargarCatalogo();
+  }
+  const cat = carg.catalogo;
+
+  const defH0 = cat.heroes[0]?.id || "random";
+  const defH1 =
+    cat.heroes.find((h) => h.id.includes("elite_top1"))?.id ||
+    cat.heroes[1]?.id ||
+    defH0;
+  const defB0 = cat.bestias.find((b) => b.id.includes("b0"))?.id || cat.bestias[0]?.id || "random";
+  const defB1 = cat.bestias.find((b) => b.id.includes("b1"))?.id || cat.bestias[1]?.id || defB0;
+
+  poblarSelect(ui.selH0, cat.heroes, defH0);
+  poblarSelect(ui.selH1, cat.heroes, defH1);
+  poblarSelect(ui.selB0, cat.bestias, defB0);
+  poblarSelect(ui.selB1, cat.bestias, defB1);
+
+  ui.estadoCarga.textContent = estadoApp.comunicacion
+    ? "Descargando cerebros con comunicación..."
+    : "Descargando cerebros clásicos...";
+  await Promise.all([
+    recargarRed("h0", ui.selH0.value),
+    recargarRed("h1", ui.selH1.value),
+    recargarRed("b0", ui.selB0.value),
+    recargarRed("b1", ui.selB1.value),
+  ]);
+  ui.estadoCarga.textContent = textoEstadoPie();
   reiniciarPartida();
 }
 
@@ -379,8 +584,8 @@ async function verificarActualizacionAutomatica() {
 async function recargarRed(slot, idCerebro) {
   ui.estadoCarga.textContent = `Cargando ${slot.toUpperCase()}...`;
   estadoApp.selecciones[slot] = idCerebro;
-  estadoApp.redes[slot] = await cargador.obtenerRed(idCerebro);
-  ui.estadoCarga.textContent = `v5 · 100% local · Toca la pantalla para activar sonido`;
+  estadoApp.redes[slot] = await cargadorActivo().obtenerRed(idCerebro);
+  ui.estadoCarga.textContent = textoEstadoPie();
 }
 
 function compartirPorWhatsApp() {
@@ -520,6 +725,11 @@ function configurarControlesTactilesYTeclado() {
   };
   window.addEventListener("keydown", (e) => {
     if (estadoApp.modo !== "jugar") return;
+    if (estadoApp.comunicacion && (e.key === "1" || e.key === "2" || e.key === "3")) {
+      e.preventDefault();
+      estadoApp.senalPendienteH0 = Number(e.key);
+      return;
+    }
     if (e.key in mapaTeclas) {
       e.preventDefault();
       const acc = mapaTeclas[e.key];
@@ -534,6 +744,16 @@ function configurarControlesTactilesYTeclado() {
       actualizarFlechaActiva(null);
     }
   });
+
+  // 4. Botones táctiles α / β / γ para emitir señal como H0 en modo Jugar + COM
+  for (const btn of ui.pingBtns) {
+    btn.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      if (estadoApp.modo !== "jugar" || !estadoApp.comunicacion || sim.juegoTerminado) return;
+      const s = Number(btn.dataset.sim || 0);
+      if (s >= 1 && s <= 3) estadoApp.senalPendienteH0 = s;
+    });
+  }
 }
 
 async function iniciar() {
@@ -551,38 +771,23 @@ async function iniciar() {
     // Desbloquear Web Audio en el primer toque o tecla (requisito de Safari/Chrome móvil)
     const desbloquearUnaVez = () => {
       audio.desbloquear(sim.faseJuego === 3 ? "terror" : "leyenda");
-      ui.estadoCarga.textContent = audio.habilitado
-        ? "v5 · Audio activo 🔊 · 100% local"
-        : "v5 · Audio silenciado 🔇 · 100% local";
+      ui.estadoCarga.textContent = textoEstadoPie();
       window.removeEventListener("pointerdown", desbloquearUnaVez);
       window.removeEventListener("keydown", desbloquearUnaVez);
     };
     window.addEventListener("pointerdown", desbloquearUnaVez, { passive: true });
     window.addEventListener("keydown", desbloquearUnaVez, { passive: true });
 
-    ui.estadoCarga.textContent = "Cargando catálogo de cerebros...";
-    const cat = await cargador.cargarCatalogo();
-
-    const defH0 = cat.heroes[0]?.id || "random";
-    const defH1 =
-      cat.heroes.find((h) => h.id.includes("elite_top1"))?.id ||
-      cat.heroes[1]?.id ||
-      defH0;
-    const defB0 = cat.bestias.find((b) => b.id.includes("b0"))?.id || cat.bestias[0]?.id || "random";
-    const defB1 = cat.bestias.find((b) => b.id.includes("b1"))?.id || cat.bestias[1]?.id || defB0;
-
-    poblarSelect(ui.selH0, cat.heroes, defH0);
-    poblarSelect(ui.selH1, cat.heroes, defH1);
-    poblarSelect(ui.selB0, cat.bestias, defB0);
-    poblarSelect(ui.selB1, cat.bestias, defB1);
-
-    ui.estadoCarga.textContent = "Descargando cerebros DQN (~800 KB)...";
-    await Promise.all([
-      recargarRed("h0", ui.selH0.value),
-      recargarRed("h1", ui.selH1.value),
-      recargarRed("b0", ui.selB0.value),
-      recargarRed("b1", ui.selB1.value),
-    ]);
+    ui.estadoCarga.textContent = "Cargando catálogos de cerebros...";
+    try {
+      await cargadorCom.cargarCatalogo();
+      estadoApp.comDisponible = (cargadorCom.catalogo?.heroes?.length || 0) > 0;
+    } catch {
+      estadoApp.comDisponible = false;
+    }
+    if (!estadoApp.comDisponible) {
+      ui.btnModoCom.classList.add("oculto");
+    }
 
     ui.selH0.addEventListener("change", () => recargarRed("h0", ui.selH0.value));
     ui.selH1.addEventListener("change", () => recargarRed("h1", ui.selH1.value));
@@ -591,6 +796,10 @@ async function iniciar() {
 
     ui.btnModoIA.addEventListener("click", () => cambiarModo("ia"));
     ui.btnModoJugar.addEventListener("click", () => cambiarModo("jugar"));
+    ui.btnModoCom.addEventListener("click", () => {
+      if (!estadoApp.comDisponible) return;
+      cargarModoCerebros(!estadoApp.comunicacion);
+    });
     ui.btnReiniciar.addEventListener("click", reiniciarPartida);
     ui.btnBannerReiniciar.addEventListener("click", reiniciarPartida);
     ui.btnCompartirWA.addEventListener("click", compartirPorWhatsApp);
@@ -598,9 +807,7 @@ async function iniciar() {
     ui.btnAudio.addEventListener("click", () => {
       const activo = audio.alternarAudio(sim.faseJuego === 3 ? "terror" : "leyenda");
       ui.btnAudio.textContent = activo ? "🔊" : "🔇";
-      ui.estadoCarga.textContent = activo
-        ? "v5 · Audio activo 🔊 · 100% local"
-        : "v5 · Audio silenciado 🔇 · 100% local";
+      ui.estadoCarga.textContent = textoEstadoPie();
     });
 
     ui.btnPausa.addEventListener("click", () => {
@@ -620,7 +827,7 @@ async function iniciar() {
     });
 
     configurarControlesTactilesYTeclado();
-    reiniciarPartida();
+    await cargarModoCerebros(estadoApp.comDisponible);
   } catch (err) {
     console.error(err);
     ui.estadoCarga.textContent = `Error al cargar cerebros: ${err.message}`;

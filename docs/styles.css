@@ -513,9 +513,39 @@ html, body {
 
 .info-header h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.96rem;
   color: var(--gold);
   letter-spacing: 0.2px;
+}
+
+.info-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-narrar {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(245, 200, 66, 0.5);
+  background: rgba(245, 200, 66, 0.14);
+  color: var(--gold);
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, transform 0.08s ease;
+}
+
+.btn-narrar:active {
+  transform: scale(0.95);
+}
+
+.btn-narrar.activo {
+  background: var(--gold);
+  color: #18131f;
+  border-color: var(--gold);
 }
 
 .btn-cerrar-info {
@@ -544,6 +574,13 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
   padding: 10px 12px;
+  transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+}
+
+.info-card.narrando {
+  border-color: rgba(245, 200, 66, 0.78);
+  background: rgba(245, 200, 66, 0.09);
+  box-shadow: 0 0 16px rgba(245, 200, 66, 0.16);
 }
 
 .info-card h3 {

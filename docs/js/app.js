@@ -9,11 +9,11 @@ import {
   COLORES_SENAL,
   SIMBOLOS_SENAL_BESTIA,
   COLORES_SENAL_BESTIA,
-} from "./bosque_engine.js?v=8";
-import { SpritesWeb } from "./sprites_web.js?v=8";
-import { AudioBosque } from "./audio_bosque.js?v=8";
+} from "./bosque_engine.js?v=11";
+import { SpritesWeb } from "./sprites_web.js?v=11";
+import { AudioBosque, NarradorLore } from "./audio_bosque.js?v=11";
 
-const APP_VERSION = "2026.12.15-v8";
+const APP_VERSION = "2026.12.16-v11";
 const URL_PUBLICA = "https://felixlares.github.io/nano_ia/";
 
 const TAM = 24;
@@ -26,6 +26,7 @@ const sim = new BosqueSim(2, { comunicacion: true, modoCooperativo: true });
 const cargadorClasico = new CargadorCerebros("cerebros");
 const cargadorCom = new CargadorCerebros("cerebros_com");
 const audio = new AudioBosque();
+const narrador = new NarradorLore(audio);
 
 const ui = {
   faseBadge: document.getElementById("faseBadge"),
@@ -40,6 +41,8 @@ const ui = {
   btnModoJugar: document.getElementById("btnModoJugar"),
   btnInfo: document.getElementById("btnInfo"),
   infoModal: document.getElementById("infoModal"),
+  btnVelNarrar: document.getElementById("btnVelNarrar"),
+  btnNarrar: document.getElementById("btnNarrar"),
   btnCerrarInfo: document.getElementById("btnCerrarInfo"),
   btnVolverBosque: document.getElementById("btnVolverBosque"),
   btnModoCom: document.getElementById("btnModoCom"),
@@ -112,11 +115,67 @@ function cargadorActivo() {
 function textoEstadoPie() {
   const modoStr = estadoApp.comunicacion ? "🗣️ COM (αβγ vs ΩΨΔ)" : "Clásico";
   if (!audio.desbloqueado) {
-    return `v8 · ${modoStr} · Toca la pantalla para activar sonido`;
+    return `v11 · ${modoStr} · Toca la pantalla para activar sonido`;
   }
   return audio.habilitado
-    ? `v8 · ${modoStr} · Audio 🔊`
-    : `v8 · ${modoStr} · Audio silenciado 🔇`;
+    ? `v11 · ${modoStr} · Audio 🔊`
+    : `v11 · ${modoStr} · Audio silenciado 🔇`;
+}
+
+function temaMusicaActual() {
+  if (ui.infoModal && !ui.infoModal.classList.contains("oculto")) {
+    return "aventura";
+  }
+  return sim.faseJuego === 3 ? "terror" : "leyenda";
+}
+
+function limpiarResaltadoNarracion() {
+  if (!ui.infoModal) return;
+  for (const card of ui.infoModal.querySelectorAll(".info-card.narrando")) {
+    card.classList.remove("narrando");
+  }
+}
+
+function actualizarBotonNarrar(activo) {
+  if (!ui.btnNarrar) return;
+  if (!narrador.soportado) {
+    ui.btnNarrar.classList.add("oculto");
+    if (ui.btnVelNarrar) ui.btnVelNarrar.classList.add("oculto");
+    return;
+  }
+  ui.btnNarrar.classList.toggle("activo", Boolean(activo));
+  ui.btnNarrar.textContent = activo ? "⏹️ Detener" : "🎙️ Narrar";
+}
+
+function detenerNarracionLore() {
+  narrador.detener();
+  limpiarResaltadoNarracion();
+  actualizarBotonNarrar(false);
+}
+
+function iniciarNarracionLore() {
+  if (!ui.infoModal || !narrador.soportado) return;
+  const tarjetas = [...ui.infoModal.querySelectorAll(".info-card")];
+  const secciones = tarjetas.map((card) => ({
+    elemento: card,
+    texto: card.innerText || card.textContent || "",
+  }));
+
+  actualizarBotonNarrar(true);
+  const ok = narrador.narrarSecciones(secciones, {
+    onSeccion: (el) => {
+      limpiarResaltadoNarracion();
+      if (el) {
+        el.classList.add("narrando");
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    },
+    onFin: () => {
+      limpiarResaltadoNarracion();
+      actualizarBotonNarrar(false);
+    },
+  });
+  if (!ok) actualizarBotonNarrar(false);
 }
 
 function abrirInfoModal() {
@@ -125,11 +184,25 @@ function abrirInfoModal() {
   estadoApp.pausado = true;
   detenerBucle();
   ui.infoModal.classList.remove("oculto");
+
+  // Música de obertura de aventura + inicio automático del narrador si el audio está activo
+  audio.desbloquear("aventura");
+  if (audio.habilitado) {
+    audio.establecerMusica("aventura");
+    iniciarNarracionLore();
+  } else {
+    actualizarBotonNarrar(false);
+  }
+  ui.estadoCarga.textContent = textoEstadoPie();
 }
 
 function cerrarInfoModal() {
   if (!ui.infoModal || ui.infoModal.classList.contains("oculto")) return;
+  detenerNarracionLore();
   ui.infoModal.classList.add("oculto");
+  if (audio.habilitado) {
+    audio.establecerMusica(sim.faseJuego === 3 ? "terror" : "leyenda");
+  }
   estadoApp.pausado = estadoApp.pausadoAntesDeInfo;
   ui.btnPausa.textContent = estadoApp.pausado ? "▶️ Seguir" : "⏸️ Pausar";
   programarBucle();
@@ -785,13 +858,14 @@ async function iniciar() {
         verificarActualizacionAutomatica();
         audio.reanudar();
       } else {
+        detenerNarracionLore();
         audio.suspender();
       }
     });
 
     // Desbloquear Web Audio en el primer toque o tecla (requisito de Safari/Chrome móvil)
     const desbloquearUnaVez = () => {
-      audio.desbloquear(sim.faseJuego === 3 ? "terror" : "leyenda");
+      audio.desbloquear(temaMusicaActual());
       ui.estadoCarga.textContent = textoEstadoPie();
       window.removeEventListener("pointerdown", desbloquearUnaVez);
       window.removeEventListener("keydown", desbloquearUnaVez);
@@ -818,6 +892,34 @@ async function iniciar() {
     ui.btnModoIA.addEventListener("click", () => cambiarModo("ia"));
     ui.btnModoJugar.addEventListener("click", () => cambiarModo("jugar"));
     ui.btnInfo.addEventListener("click", abrirInfoModal);
+    const velocidadesNarrador = [
+      { label: "1.2x", rate: 1.18 },
+      { label: "1.4x", rate: 1.38 },
+      { label: "1.0x", rate: 1.0 },
+    ];
+    let velNarrIdx = 0;
+    ui.btnVelNarrar.addEventListener("click", () => {
+      velNarrIdx = (velNarrIdx + 1) % velocidadesNarrador.length;
+      const sel = velocidadesNarrador[velNarrIdx];
+      narrador.velocidad = sel.rate;
+      ui.btnVelNarrar.textContent = sel.label;
+      if (narrador.narrando) iniciarNarracionLore();
+    });
+    ui.btnNarrar.addEventListener("click", () => {
+      if (narrador.narrando) {
+        detenerNarracionLore();
+      } else {
+        if (!audio.habilitado) {
+          audio.alternarAudio("aventura");
+          ui.btnAudio.textContent = "🔊";
+        } else {
+          audio.desbloquear("aventura");
+          audio.establecerMusica("aventura");
+        }
+        iniciarNarracionLore();
+        ui.estadoCarga.textContent = textoEstadoPie();
+      }
+    });
     ui.btnCerrarInfo.addEventListener("click", cerrarInfoModal);
     ui.btnVolverBosque.addEventListener("click", cerrarInfoModal);
     ui.infoModal.addEventListener("click", (ev) => {
@@ -837,7 +939,8 @@ async function iniciar() {
     ui.btnCompartirWA.addEventListener("click", compartirPorWhatsApp);
     ui.btnBannerWhatsApp.addEventListener("click", compartirPorWhatsApp);
     ui.btnAudio.addEventListener("click", () => {
-      const activo = audio.alternarAudio(sim.faseJuego === 3 ? "terror" : "leyenda");
+      const activo = audio.alternarAudio(temaMusicaActual());
+      if (!activo) detenerNarracionLore();
       ui.btnAudio.textContent = activo ? "🔊" : "🔇";
       ui.estadoCarga.textContent = textoEstadoPie();
     });

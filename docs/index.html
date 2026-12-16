@@ -30,9 +30,9 @@
   <meta name="twitter:description" content="Juega o mira competir a los Héroes y Dragones IA (Double DQN) directo en tu celular." />
   <meta name="twitter:image" content="https://felixlares.github.io/nano_ia/preview.png" />
 
-  <link rel="manifest" href="manifest.json?v=8" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=8" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="manifest" href="manifest.json?v=11" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=11" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <main class="app">
@@ -140,7 +140,7 @@
       </div>
     </section>
 
-    <footer id="estadoCarga" class="estado-pie">Inicializando v8...</footer>
+    <footer id="estadoCarga" class="estado-pie">Inicializando v11...</footer>
   </main>
 
   <!-- Página / Modal de Información y Lore -->
@@ -148,7 +148,11 @@
     <div class="info-sheet">
       <header class="info-header">
         <h2 id="infoTitulo">📜 El Bosque — Lore y Guía</h2>
-        <button id="btnCerrarInfo" class="btn-cerrar-info" type="button" aria-label="Cerrar información">✕</button>
+        <div class="info-header-actions">
+          <button id="btnVelNarrar" class="btn-narrar" type="button" title="Cambiar velocidad de narración">1.2x</button>
+          <button id="btnNarrar" class="btn-narrar" type="button" aria-label="Narrar lore y guía">🎙️ Narrar</button>
+          <button id="btnCerrarInfo" class="btn-cerrar-info" type="button" aria-label="Cerrar información">✕</button>
+        </div>
       </header>
 
       <div class="info-body">
@@ -237,6 +241,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=8"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

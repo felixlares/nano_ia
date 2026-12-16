@@ -13,7 +13,8 @@ export class AudioBosque {
 
     this.habilitado = true;
     this.desbloqueado = false;
-    this.temaActual = null; // "leyenda" | "terror" | null
+    this.ducking = false;
+    this.temaActual = null; // "leyenda" | "terror" | "aventura" | null
     this.timerMusica = null;
     this.pasoMelodia = 0;
     this._ultimoVozHormiga = { 0: 0, 1: 0 };
@@ -88,6 +89,16 @@ export class AudioBosque {
     if (this.ctx && this.habilitado && this.desbloqueado && this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
+  }
+
+  /** Baja suavemente el volumen de la música mientras habla el narrador */
+  establecerDucking(activo) {
+    this.ducking = Boolean(activo);
+    if (!this.ctx || !this.musicGain) return;
+    const now = this.ctx.currentTime;
+    const objetivo = this.ducking ? 0.11 : 0.24;
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setTargetAtTime(objetivo, now, 0.12);
   }
 
   // --- HELPER DE NOTAS ---
@@ -367,7 +378,155 @@ export class AudioBosque {
       this._iniciarMusicaLeyenda();
     } else if (tema === "terror") {
       this._iniciarMusicaTerror();
+    } else if (tema === "aventura") {
+      this._iniciarMusicaAventura();
     }
+  }
+
+  /** 🎺⚔️ Obertura original de aventura heroica para la página de Lore y Guía */
+  _iniciarMusicaAventura() {
+    // Tonalidad original: Re Mayor / Mixolidio (~114 BPM, paso de corchea = 262 ms)
+    // 64 pasos (8 compases de 4/4): sensación de amanecer y comienzo de una gran aventura.
+    // Formato de melodía: [freqHz, duracionEnPasos] o 0 si es silencio/sostenida
+    const melodia = [
+      // Compás 1 (Dsus2): llamada noble ascendente
+      [587.33, 3], 0, 0, [440.0, 1], [659.25, 2], 0, [739.99, 2], 0,
+      // Compás 2 (Csus2): giro mixolidio de campo abierto
+      [783.99, 1.5], [739.99, 1], [659.25, 2.5], 0, 0, [587.33, 1.5], [523.25, 1.5], 0,
+      // Compás 3 (G/B): eco cálido del bosque antiguo
+      [587.33, 3], 0, 0, [493.88, 1], [392.0, 1.5], [440.0, 1.5], [493.88, 1.5], 0,
+      // Compás 4 (A7sus4 -> A): suspensión heroica
+      [659.25, 3], 0, 0, [587.33, 1.5], [554.37, 3.5], 0, 0, 0,
+      // Compás 5 (Bm7): clímax ascendente hacia el portal
+      [739.99, 2.5], 0, [587.33, 1], [659.25, 1.5], [739.99, 1.5], [880.0, 2], 0, 0,
+      // Compás 6 (Gmaj7): horizonte abierto
+      [783.99, 3], 0, 0, [739.99, 1.5], [587.33, 2], 0, [493.88, 1.5], 0,
+      // Compás 7 (Em7 -> A7): resolución noble
+      [659.25, 1.5], [739.99, 1.5], [783.99, 1.5], [659.25, 1.5], [554.37, 1.5], [440.0, 1.5], 0, 0,
+      // Compás 8 (D -> Dsus2): nota final sostenida + cierre de arpa
+      [587.33, 6], 0, 0, 0, 0, 0, 0, 0,
+    ];
+
+    // Acordes abiertos por compás (8 pasos cada uno) para arpa y bajo
+    const acordes = [
+      { bajo: 146.83, notas: [293.66, 329.63, 440.0, 587.33] }, // Dsus2
+      { bajo: 130.81, notas: [261.63, 293.66, 392.0, 523.25] }, // Csus2
+      { bajo: 123.47, notas: [246.94, 293.66, 392.0, 493.88] }, // G/B
+      { bajo: 110.0,  notas: [220.0,  293.66, 329.63, 440.0] }, // A7sus4
+      { bajo: 123.47, notas: [246.94, 293.66, 369.99, 440.0] }, // Bm7
+      { bajo: 98.0,   notas: [196.0,  293.66, 369.99, 493.88] }, // Gmaj7
+      { bajo: 164.81, notas: [246.94, 329.63, 392.0, 440.0] }, // Em7/A
+      { bajo: 146.83, notas: [293.66, 369.99, 440.0, 587.33] }, // D mayor
+    ];
+
+    const tocarCornoOcarina = (freq, durSec) => {
+      if (!this.ctx || !this.habilitado) return;
+      const now = this.ctx.currentTime;
+      const osc1 = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const flt = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      // Timbre híbrido cálido: corno/flauta de aventura con leve brillo armónico
+      osc1.type = "triangle";
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(freq * 2.0, now);
+
+      const g2 = this.ctx.createGain();
+      g2.gain.setValueAtTime(0.18, now);
+
+      // Vibrato suave en notas largas (toque expresivo de ocarina/viento)
+      if (durSec >= 0.45) {
+        const vib = this.ctx.createOscillator();
+        const vibG = this.ctx.createGain();
+        vib.type = "sine";
+        vib.frequency.setValueAtTime(5.2, now);
+        vibG.gain.setValueAtTime(freq * 0.006, now);
+        vib.connect(vibG);
+        vibG.connect(osc1.frequency);
+        vib.start(now + 0.14);
+        vib.stop(now + durSec + 0.06);
+      }
+
+      flt.type = "lowpass";
+      flt.frequency.setValueAtTime(2400, now);
+      flt.frequency.exponentialRampToValueAtTime(1400, now + durSec);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.28, now + 0.035);
+      gain.gain.setValueAtTime(0.24, now + durSec * 0.72);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec + 0.05);
+
+      osc1.connect(flt);
+      osc2.connect(g2);
+      g2.connect(flt);
+      flt.connect(gain);
+      gain.connect(this.musicGain);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + durSec + 0.07);
+      osc2.stop(now + durSec + 0.07);
+    };
+
+    const tocarTimbal = (freqBase, vol = 0.24) => {
+      if (!this.ctx || !this.habilitado) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freqBase * 1.45, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(48, freqBase * 0.65), now + 0.18);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      osc.connect(g);
+      g.connect(this.musicGain);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    };
+
+    const pasoMs = 262;
+    const tick = () => {
+      if (!this.habilitado || this.temaActual !== "aventura" || !this.ctx || this.ctx.state !== "running") return;
+      const step = this.pasoMelodia % 64;
+      const compas = Math.floor(step / 8);
+      const enCompas = step % 8;
+      const acorde = acordes[compas];
+
+      // 1. Melodía heroica principal
+      const itemMel = melodia[step];
+      if (itemMel) {
+        const [fMel, pasosDur] = itemMel;
+        tocarCornoOcarina(fMel, (pasosDur * pasoMs) / 1000);
+      }
+
+      // 2. Arpa épica en corcheas suaves (dibuja el acorde abierto del compás)
+      const notaArpa = acorde.notas[enCompas % acorde.notas.length];
+      const volArpa = enCompas === 0 ? 0.14 : 0.085;
+      this._tocarNota(notaArpa, 0.42, "triangle", volArpa, this.musicGain, 0.0, 0.015);
+
+      // 3. Pulso marcial de aventura en bajo y timbal (tiempos 1, 3 y anacrusa suave en 4.5)
+      if (enCompas === 0) {
+        this._tocarNota(acorde.bajo, 0.72, "sine", 0.30, this.musicGain, 0.0, 0.02);
+        this._tocarNota(acorde.bajo * 1.5, 0.48, "triangle", 0.10, this.musicGain, 0.0, 0.02);
+        tocarTimbal(acorde.bajo, 0.20);
+      } else if (enCompas === 4) {
+        this._tocarNota(acorde.bajo, 0.55, "sine", 0.22, this.musicGain, 0.0, 0.02);
+        tocarTimbal(acorde.bajo, 0.13);
+      } else if (enCompas === 6 || enCompas === 7) {
+        // Pequeño redoble sutil de marcha cerrando los compases pares
+        if (compas % 2 === 1) {
+          tocarTimbal(acorde.bajo * 1.1, enCompas === 7 ? 0.14 : 0.09);
+        }
+      }
+
+      this.pasoMelodia++;
+    };
+
+    tick();
+    this.timerMusica = setInterval(tick, pasoMs);
   }
 
   /** 🎵 Música leve de "Mundo de Leyenda" (Fases 1 y 2) */
@@ -479,5 +638,241 @@ export class AudioBosque {
 
     tick();
     this.timerMusica = setInterval(tick, 380);
+  }
+}
+
+/**
+ * Narrador en español usando la Web Speech API nativa del navegador (0 KB extra).
+ * Divide el texto en fragmentos cortos para evitar cortes en Chrome/Android y
+ * coordina el ducking automático con `AudioBosque`.
+ */
+export class NarradorLore {
+  constructor(audioBosque) {
+    this.audio = audioBosque;
+    this.soportado = typeof window !== "undefined" && "speechSynthesis" in window;
+    this.narrando = false;
+    this.vozPreferida = null;
+    this.velocidad = 1.18;
+    this._token = 0;
+
+    if (this.soportado) {
+      this._cargarVoces();
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", () => this._cargarVoces());
+      } else {
+        window.speechSynthesis.onvoiceschanged = () => this._cargarVoces();
+      }
+    }
+  }
+
+  _cargarVoces() {
+    if (!this.soportado) return;
+    const voces = window.speechSynthesis.getVoices() || [];
+    const esVoces = voces.filter((v) => (v.lang || "").toLowerCase().startsWith("es"));
+    if (esVoces.length === 0) return;
+
+    const regionesLatam = [
+      "es-419", "es-mx", "es-us", "es-co", "es-ve", "es-ar", "es-cl",
+      "es-pe", "es-ec", "es-uy", "es-py", "es-bo", "es-cr", "es-pa",
+      "es-do", "es-gt", "es-hn", "es-sv", "es-ni", "es-pr", "es-cu",
+    ];
+
+    // Priorizar estrictamente español latinoamericano sobre español de España (es-ES)
+    const puntuar = (v) => {
+      const nombre = (v.name || "").toLowerCase();
+      const lang = (v.lang || "").toLowerCase().replace("_", "-");
+      let pts = 0;
+
+      const esEspana =
+        lang === "es-es" ||
+        lang.startsWith("es-es-") ||
+        nombre.includes("spain") ||
+        nombre.includes("españa") ||
+        nombre.includes("castellano") ||
+        nombre.includes("helena") ||
+        nombre.includes("elvira") ||
+        nombre.includes("alvaro") ||
+        nombre.includes("álvaro") ||
+        nombre.includes("monica") ||
+        nombre.includes("mónica");
+
+      const esLatamPorLang = regionesLatam.some((r) => lang === r || lang.startsWith(`${r}-`));
+      const esLatamPorNombre =
+        nombre.includes("latino") ||
+        nombre.includes("latin") ||
+        nombre.includes("mexico") ||
+        nombre.includes("méxico") ||
+        nombre.includes("estados unidos") ||
+        nombre.includes("united states") ||
+        nombre.includes("colombia") ||
+        nombre.includes("venezuela") ||
+        nombre.includes("argentina") ||
+        nombre.includes("chile") ||
+        nombre.includes("sabina") ||
+        nombre.includes("dalia") ||
+        nombre.includes("raul") ||
+        nombre.includes("raúl") ||
+        nombre.includes("paulina");
+
+      if (esLatamPorLang || esLatamPorNombre) {
+        pts += 200;
+        // Leve preferencia por acentos latinos neutros (México / US / 419 / Colombia / Venezuela)
+        if (lang.startsWith("es-419") || lang.startsWith("es-mx") || lang.startsWith("es-us")) pts += 20;
+        else if (lang.startsWith("es-co") || lang.startsWith("es-ve")) pts += 15;
+      } else if (esEspana) {
+        pts -= 120; // Solo último recurso si el dispositivo no tiene voces latinas
+      }
+
+      // Calidad de síntesis (dentro de la región preferida)
+      if (nombre.includes("natural") || nombre.includes("neural") || nombre.includes("online")) pts += 45;
+      if (nombre.includes("google")) pts += 35;
+      return pts;
+    };
+
+    esVoces.sort((a, b) => puntuar(b) - puntuar(a));
+    this.vozPreferida = esVoces[0];
+  }
+
+  static limpiarTextoParaVoz(texto) {
+    return String(texto || "")
+      .replace(/H0/g, "H cero")
+      .replace(/H1/g, "H uno")
+      .replace(/B0/g, "B cero")
+      .replace(/B1/g, "B uno")
+      .replace(/α/g, "alfa")
+      .replace(/β/g, "beta")
+      .replace(/γ/g, "gamma")
+      .replace(/Ω/g, "omega")
+      .replace(/Ψ/g, "psi")
+      .replace(/Δ/g, "delta")
+      .replace(/3×3/g, "tres por tres")
+      .replace(/5×5/g, "cinco por cinco")
+      .replace(/↔/g, " y ")
+      .replace(/◈/g, "")
+      .replace(/\+1\s*❤️?/g, "más uno de vida")
+      .replace(/WASD\/Flechas/g, "W, A, S, D o las flechas")
+      .replace(/1\s*\/\s*2\s*\/\s*3/g, "uno, dos y tres")
+      .replace(/Double DQN/g, "Doble D Q N")
+      .replace(/RIAL/g, "Rial")
+      .replace(/Int16/g, "dieciséis bits")
+      .replace(/~209 KB/g, "unos doscientos nueve kilobytes")
+      .replace(/PWA/g, "aplicación web")
+      .replace(/github\.com\/felixlares\/nano_ia/g, "GitHub punto com, barra felix lares, barra nano i a")
+      // Eliminar emojis y símbolos decorativos para que el narrador no los deletree
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  _dividirEnFrases(texto) {
+    const limpio = NarradorLore.limpiarTextoParaVoz(texto);
+    if (!limpio) return [];
+    const partes = limpio.split(/(?<=[.!?])\s+/);
+    const salida = [];
+    for (const p of partes) {
+      const s = p.trim();
+      if (!s) continue;
+      if (s.length <= 210) {
+        salida.push(s);
+      } else {
+        // Partir por comas/dos puntos si una oración es muy larga (evita corte de Chrome)
+        const sub = s.split(/(?<=[,;:])\s+/);
+        let acc = "";
+        for (const trozo of sub) {
+          if ((acc + " " + trozo).trim().length > 210 && acc) {
+            salida.push(acc.trim());
+            acc = trozo;
+          } else {
+            acc = (acc + " " + trozo).trim();
+          }
+        }
+        if (acc) salida.push(acc);
+      }
+    }
+    return salida;
+  }
+
+  narrarSecciones(secciones, { onSeccion = null, onFin = null } = {}) {
+    if (!this.soportado) {
+      if (onFin) onFin(false);
+      return false;
+    }
+
+    this.detener();
+    // Re-evaluar voces disponibles al momento de narrar (por si Chrome/Edge cargó voces latinas después)
+    this._cargarVoces();
+
+    const cola = [];
+    for (const sec of secciones) {
+      const frases = this._dividirEnFrases(sec.texto);
+      for (const frase of frases) {
+        cola.push({ elemento: sec.elemento, frase });
+      }
+    }
+    if (cola.length === 0) {
+      if (onFin) onFin(false);
+      return false;
+    }
+
+    const tokenActual = ++this._token;
+    this.narrando = true;
+    this.audio?.establecerDucking(true);
+
+    let idx = 0;
+    let ultimoElemento = null;
+
+    const leerSiguiente = () => {
+      if (tokenActual !== this._token) return;
+      if (idx >= cola.length) {
+        this.narrando = false;
+        this.audio?.establecerDucking(false);
+        if (onSeccion) onSeccion(null);
+        if (onFin) onFin(true);
+        return;
+      }
+
+      const item = cola[idx++];
+      if (item.elemento !== ultimoElemento) {
+        ultimoElemento = item.elemento;
+        if (onSeccion) onSeccion(item.elemento);
+      }
+
+      const utter = new SpeechSynthesisUtterance(item.frase);
+      utter.lang = this.vozPreferida?.lang || "es-MX";
+      if (this.vozPreferida) utter.voice = this.vozPreferida;
+      utter.rate = this.velocidad;
+      utter.pitch = 1.02;
+      utter.volume = 1.0;
+
+      utter.onend = () => {
+        if (tokenActual === this._token) leerSiguiente();
+      };
+      utter.onerror = () => {
+        if (tokenActual === this._token) leerSiguiente();
+      };
+
+      try {
+        window.speechSynthesis.speak(utter);
+      } catch {
+        this.detener();
+        if (onFin) onFin(false);
+      }
+    };
+
+    leerSiguiente();
+    return true;
+  }
+
+  detener() {
+    this._token++;
+    this.narrando = false;
+    this.audio?.establecerDucking(false);
+    if (this.soportado) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignorar si speechSynthesis no estaba activo
+      }
+    }
   }
 }

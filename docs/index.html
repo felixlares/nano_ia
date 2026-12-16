@@ -30,17 +30,20 @@
   <meta name="twitter:description" content="Juega o mira competir a los Héroes y Dragones IA (Double DQN) directo en tu celular." />
   <meta name="twitter:image" content="https://felixlares.github.io/nano_ia/preview.png" />
 
-  <link rel="manifest" href="manifest.json?v=7" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=7" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="manifest" href="manifest.json?v=8" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=8" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <main class="app">
     <header class="topbar">
       <h1 class="titulo">🌲 Nano IA: El Bosque</h1>
-      <div class="modo-switch" role="group" aria-label="Modo de juego">
-        <button id="btnModoIA" class="modo-btn activo" type="button">🤖 Visor IA</button>
-        <button id="btnModoJugar" class="modo-btn" type="button">🎮 Jugar (H0)</button>
+      <div class="topbar-right">
+        <div class="modo-switch" role="group" aria-label="Modo de juego">
+          <button id="btnModoIA" class="modo-btn activo" type="button">🤖 Visor IA</button>
+          <button id="btnModoJugar" class="modo-btn" type="button">🎮 Jugar (H0)</button>
+        </div>
+        <button id="btnInfo" class="btn-help" type="button" aria-label="Lore e información del juego" title="Lore y cómo funciona">?</button>
       </div>
     </header>
 
@@ -137,9 +140,103 @@
       </div>
     </section>
 
-    <footer id="estadoCarga" class="estado-pie">Inicializando v7...</footer>
+    <footer id="estadoCarga" class="estado-pie">Inicializando v8...</footer>
   </main>
 
-  <script type="module" src="js/app.js?v=7"></script>
+  <!-- Página / Modal de Información y Lore -->
+  <div id="infoModal" class="info-modal oculto" role="dialog" aria-modal="true" aria-labelledby="infoTitulo">
+    <div class="info-sheet">
+      <header class="info-header">
+        <h2 id="infoTitulo">📜 El Bosque — Lore y Guía</h2>
+        <button id="btnCerrarInfo" class="btn-cerrar-info" type="button" aria-label="Cerrar información">✕</button>
+      </header>
+
+      <div class="info-body">
+        <section class="info-card">
+          <h3>🌲 La Leyenda del Bosque</h3>
+          <p>
+            En un bosque antiguo que cambia de forma en cada ciclo, dos diminutos exploradores —
+            <strong class="h0-color">H0 (Verde)</strong> y <strong class="h1-color">H1 (Azul)</strong>—
+            despiertan frente a un portal rúnico sellado. En las sombras acechan dos guardianes dracónicos,
+            <strong class="b-color">B0 (Carmesí)</strong> y <strong class="b-color">B1 (Obsidiana)</strong>.
+          </p>
+          <p>
+            Nadie programó sus estrategias: los cuatro son <strong>Nano IAs</strong> que nacieron sin saber caminar
+            y aprendieron solas, generación tras generación, a esquivar, refugiarse, cazar en pareja y sobrevivir.
+            Cuando la niebla cubrió el bosque, algo inesperado ocurrió: cada bando empezó a inventar su propia lengua
+            para avisarse a través de la oscuridad.
+          </p>
+        </section>
+
+        <section class="info-card">
+          <h3>🗣️ Dos Lenguas Emergentes</h3>
+          <p class="info-sub">Ningún símbolo tiene un significado fijo: las IAs descubren solas qué significa cada señal mediante aprendizaje por refuerzo.</p>
+          <div class="lengua-grid">
+            <div class="lengua-box lengua-heroes">
+              <div class="lengua-titulo">Héroes (H0 ↔ H1)</div>
+              <div class="lengua-simbolos">
+                <span style="color:#40e6ff">α</span>
+                <span style="color:#ffce40">β</span>
+                <span style="color:#f460ff">γ</span>
+              </div>
+              <p>Ondas circulares y voces diminutas tipo hormiga. Canal privado para avisar de la salida o peligros en la niebla.</p>
+            </div>
+            <div class="lengua-box lengua-dragones">
+              <div class="lengua-titulo">Dragones (B0 ↔ B1)</div>
+              <div class="lengua-simbolos">
+                <span style="color:#ff4b4b">Ω</span>
+                <span style="color:#ff8c2e">Ψ</span>
+                <span style="color:#4eff7a">Δ</span>
+              </div>
+              <p>Lengua ancestral en rombos rúnicos (◈). Canal separado para coordinar persecuciones y encerronas.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="info-card">
+          <h3>🎮 Cómo Funciona el Juego</h3>
+          <ul class="info-lista">
+            <li><strong>Sistema de 3 Fases:</strong> cruza el portal dorado 3 veces antes de 400 turnos. En <em>Fase 2</em> los portales se intercambian; en <em>Fase 3</em> cae la <strong>Niebla de Guerra</strong> (visión 5×5).</li>
+            <li><strong>Sombras Seguras:</strong> el área 3×3 alrededor de cada árbol protege a los héroes de las mordidas (halo verde).</li>
+            <li><strong>Vida y Frutas (🍎):</strong> 2 mordidas fuera de sombra eliminan a un héroe. Las frutas restauran <code>+1 ❤️</code> y dan puntos (los dragones también las comen para negarlas).</li>
+            <li><strong>Modo Cooperativo (🗣️ COM):</strong> los héroes ganan bonos en equipo si sobreviven juntos. En <strong>🎮 Jugar (H0)</strong> muévete con la cruceta, deslizando el dedo o con <code>WASD/Flechas</code>, y toca <strong>α / β / γ</strong> (o teclas <code>1 / 2 / 3</code>) para hablarle a tu compañero IA.</li>
+          </ul>
+        </section>
+
+        <section class="info-card">
+          <h3>🧠 Tecnología 100% en tu Navegador</h3>
+          <ul class="info-lista">
+            <li><strong>Redes Neuronales Reales:</strong> 4 agentes <em>Double DQN</em> de doble cabeza (<em>RIAL</em>) con memoria episódica de los 400 turnos (~209 KB cada cerebro en binario Int16).</li>
+            <li><strong>Cero guiones pregrabados:</strong> cada paso y cada símbolo se calcula en tiempo real en tu dispositivo, sin servidores externos.</li>
+            <li><strong>Controles rápidos:</strong> usa <strong>🗣️ COM / 🌲 Clásico</strong> para cambiar de generación de cerebros, <strong>🧠 IAs</strong> para elegir campeones del Hall of Fame y <strong>⚡</strong> para acelerar hasta 4x.</li>
+          </ul>
+        </section>
+
+        <section class="info-card info-creditos">
+          <h3>✨ Créditos</h3>
+          <div class="creditos-lista">
+            <div class="credito-item">
+              <span class="credito-nombre">Félix Lares</span>
+              <span class="credito-rol">Creador, diseño del Bosque, concepto y dirección</span>
+            </div>
+            <div class="credito-item">
+              <span class="credito-nombre">Antigravity (Google DeepMind)</span>
+              <span class="credito-rol">Co-creación en código, IA (Double DQN / RIAL), audio y PWA</span>
+            </div>
+          </div>
+          <p class="creditos-pie">
+            Código abierto bajo Licencia MIT ·
+            <a href="https://github.com/felixlares/nano_ia" target="_blank" rel="noopener">github.com/felixlares/nano_ia</a>
+          </p>
+        </section>
+      </div>
+
+      <footer class="info-footer">
+        <button id="btnVolverBosque" class="btn btn-gold" type="button">🌲 Volver al Bosque</button>
+      </footer>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>

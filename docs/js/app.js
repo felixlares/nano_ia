@@ -9,11 +9,11 @@ import {
   COLORES_SENAL,
   SIMBOLOS_SENAL_BESTIA,
   COLORES_SENAL_BESTIA,
-} from "./bosque_engine.js?v=7";
-import { SpritesWeb } from "./sprites_web.js?v=7";
-import { AudioBosque } from "./audio_bosque.js?v=7";
+} from "./bosque_engine.js?v=8";
+import { SpritesWeb } from "./sprites_web.js?v=8";
+import { AudioBosque } from "./audio_bosque.js?v=8";
 
-const APP_VERSION = "2026.12.15-v7";
+const APP_VERSION = "2026.12.15-v8";
 const URL_PUBLICA = "https://felixlares.github.io/nano_ia/";
 
 const TAM = 24;
@@ -38,6 +38,10 @@ const ui = {
   h1Pts: document.getElementById("h1Pts"),
   btnModoIA: document.getElementById("btnModoIA"),
   btnModoJugar: document.getElementById("btnModoJugar"),
+  btnInfo: document.getElementById("btnInfo"),
+  infoModal: document.getElementById("infoModal"),
+  btnCerrarInfo: document.getElementById("btnCerrarInfo"),
+  btnVolverBosque: document.getElementById("btnVolverBosque"),
   btnModoCom: document.getElementById("btnModoCom"),
   hudComBar: document.getElementById("hudComBar"),
   comH0: document.getElementById("comH0"),
@@ -78,6 +82,7 @@ const estadoApp = {
   comunicacion: true,
   comDisponible: false,
   pausado: false,
+  pausadoAntesDeInfo: false,
   velocidadIdx: 0,
   velocidadesIA: [
     { label: "1x", ms: 125 },
@@ -107,11 +112,27 @@ function cargadorActivo() {
 function textoEstadoPie() {
   const modoStr = estadoApp.comunicacion ? "🗣️ COM (αβγ vs ΩΨΔ)" : "Clásico";
   if (!audio.desbloqueado) {
-    return `v7 · ${modoStr} · Toca la pantalla para activar sonido`;
+    return `v8 · ${modoStr} · Toca la pantalla para activar sonido`;
   }
   return audio.habilitado
-    ? `v7 · ${modoStr} · Audio 🔊`
-    : `v7 · ${modoStr} · Audio silenciado 🔇`;
+    ? `v8 · ${modoStr} · Audio 🔊`
+    : `v8 · ${modoStr} · Audio silenciado 🔇`;
+}
+
+function abrirInfoModal() {
+  if (!ui.infoModal || !ui.infoModal.classList.contains("oculto")) return;
+  estadoApp.pausadoAntesDeInfo = estadoApp.pausado;
+  estadoApp.pausado = true;
+  detenerBucle();
+  ui.infoModal.classList.remove("oculto");
+}
+
+function cerrarInfoModal() {
+  if (!ui.infoModal || ui.infoModal.classList.contains("oculto")) return;
+  ui.infoModal.classList.add("oculto");
+  estadoApp.pausado = estadoApp.pausadoAntesDeInfo;
+  ui.btnPausa.textContent = estadoApp.pausado ? "▶️ Seguir" : "⏸️ Pausar";
+  programarBucle();
 }
 
 function obtenerVelocidadActual() {
@@ -796,6 +817,17 @@ async function iniciar() {
 
     ui.btnModoIA.addEventListener("click", () => cambiarModo("ia"));
     ui.btnModoJugar.addEventListener("click", () => cambiarModo("jugar"));
+    ui.btnInfo.addEventListener("click", abrirInfoModal);
+    ui.btnCerrarInfo.addEventListener("click", cerrarInfoModal);
+    ui.btnVolverBosque.addEventListener("click", cerrarInfoModal);
+    ui.infoModal.addEventListener("click", (ev) => {
+      if (ev.target === ui.infoModal) cerrarInfoModal();
+    });
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && ui.infoModal && !ui.infoModal.classList.contains("oculto")) {
+        cerrarInfoModal();
+      }
+    });
     ui.btnModoCom.addEventListener("click", () => {
       if (!estadoApp.comDisponible) return;
       cargarModoCerebros(!estadoApp.comunicacion);

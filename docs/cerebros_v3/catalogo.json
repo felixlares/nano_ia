@@ -15,15 +15,15 @@
         "puesto": 2,
         "archivo": "cerebro_campeon_top2.pth",
         "agente": "h1",
-        "episodio": 491,
-        "puntuacion": 1857.6
+        "episodio": 440,
+        "puntuacion": 1966.6
       },
       {
         "puesto": 3,
         "archivo": "cerebro_campeon_top3.pth",
-        "agente": "h0",
-        "episodio": 411,
-        "puntuacion": 1829.4
+        "agente": "h1",
+        "episodio": 458,
+        "puntuacion": 1964.5
       }
     ],
     "elite": [
@@ -31,15 +31,15 @@
         "puesto": 1,
         "archivo": "cerebro_elite_top1.pth",
         "agente": "h0",
-        "episodio": 489,
-        "puntuacion": 1570.1
+        "episodio": 460,
+        "puntuacion": 1657.3
       },
       {
         "puesto": 2,
         "archivo": "cerebro_elite_top2.pth",
-        "agente": "h0",
-        "episodio": 490,
-        "puntuacion": 1491.7
+        "agente": "h1",
+        "episodio": 477,
+        "puntuacion": 1579.5
       }
     ]
   },
@@ -96,7 +96,7 @@
     },
     {
       "id": "cerebro_campeon_top2",
-      "etiqueta": "🏆 Campeón Top #2 (h1 · 1857.6 pts)",
+      "etiqueta": "🏆 Campeón Top #2 (h1 · 1966.6 pts)",
       "archivo": "cerebro_campeon_top2.bin",
       "num_entradas": 273,
       "tiene_comunicacion": true,
@@ -106,47 +106,47 @@
           "in": 273,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 4.17931e-05,
+          "w_scale": 5.61212e-05,
           "b_offset": 69888,
-          "b_scale": 4.0736e-06
+          "b_scale": 4.9282e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 70144,
-          "w_scale": 2.10361e-05,
+          "w_scale": 2.41173e-05,
           "b_offset": 102912,
-          "b_scale": 6.1775e-06
+          "b_scale": 6.6893e-06
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 103040,
-          "w_scale": 2.06351e-05,
+          "w_scale": 2.22566e-05,
           "b_offset": 111232,
-          "b_scale": 1.35605e-05
+          "b_scale": 1.28346e-05
         },
         {
           "in": 64,
           "out": 5,
           "w_offset": 111296,
-          "w_scale": 1.52492e-05,
+          "w_scale": 1.63844e-05,
           "b_offset": 111616,
-          "b_scale": 5.0294e-06
+          "b_scale": 6.2493e-06
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 111621,
-        "w_scale": 1.4646e-05,
+        "w_scale": 1.48788e-05,
         "b_offset": 111877,
-        "b_scale": 6.9712e-06
+        "b_scale": 4.7226e-06
       }
     },
     {
       "id": "cerebro_campeon_top3",
-      "etiqueta": "🏆 Campeón Top #3 (h0 · 1829.4 pts)",
+      "etiqueta": "🏆 Campeón Top #3 (h1 · 1964.5 pts)",
       "archivo": "cerebro_campeon_top3.bin",
       "num_entradas": 273,
       "tiene_comunicacion": true,
@@ -156,47 +156,47 @@
           "in": 273,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 3.95391e-05,
+          "w_scale": 5.69344e-05,
           "b_offset": 69888,
-          "b_scale": 4.7674e-06
+          "b_scale": 4.6685e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 70144,
-          "w_scale": 2.22275e-05,
+          "w_scale": 2.4765e-05,
           "b_offset": 102912,
-          "b_scale": 6.3467e-06
+          "b_scale": 6.6051e-06
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 103040,
-          "w_scale": 2.13033e-05,
+          "w_scale": 2.21713e-05,
           "b_offset": 111232,
-          "b_scale": 8.7996e-06
+          "b_scale": 1.25722e-05
         },
         {
           "in": 64,
           "out": 5,
           "w_offset": 111296,
-          "w_scale": 2.06354e-05,
+          "w_scale": 1.63371e-05,
           "b_offset": 111616,
-          "b_scale": 5.2714e-06
+          "b_scale": 6.1504e-06
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 111621,
-        "w_scale": 1.21103e-05,
+        "w_scale": 1.53215e-05,
         "b_offset": 111877,
-        "b_scale": 5.5163e-06
+        "b_scale": 4.6665e-06
       }
     },
     {
       "id": "cerebro_elite_top1",
-      "etiqueta": "⭐ Élite Top #1 (h0 · 1570.1 pts)",
+      "etiqueta": "⭐ Élite Top #1 (h0 · 1657.3 pts)",
       "archivo": "cerebro_elite_top1.bin",
       "num_entradas": 273,
       "tiene_comunicacion": true,
@@ -206,47 +206,47 @@
           "in": 273,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 4.17319e-05,
+          "w_scale": 5.78043e-05,
           "b_offset": 69888,
-          "b_scale": 4.3834e-06
+          "b_scale": 4.9201e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 70144,
-          "w_scale": 2.04635e-05,
+          "w_scale": 2.32936e-05,
           "b_offset": 102912,
-          "b_scale": 6.5606e-06
+          "b_scale": 7.3659e-06
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 103040,
-          "w_scale": 2.13811e-05,
+          "w_scale": 2.36612e-05,
           "b_offset": 111232,
-          "b_scale": 9.1099e-06
+          "b_scale": 1.11337e-05
         },
         {
           "in": 64,
           "out": 5,
           "w_offset": 111296,
-          "w_scale": 2.11509e-05,
+          "w_scale": 2.39158e-05,
           "b_offset": 111616,
-          "b_scale": 5.4092e-06
+          "b_scale": 7.6509e-06
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 111621,
-        "w_scale": 1.26498e-05,
+        "w_scale": 1.57842e-05,
         "b_offset": 111877,
-        "b_scale": 5.1514e-06
+        "b_scale": 2.448e-06
       }
     },
     {
       "id": "cerebro_elite_top2",
-      "etiqueta": "⭐ Élite Top #2 (h0 · 1491.7 pts)",
+      "etiqueta": "⭐ Élite Top #2 (h1 · 1579.5 pts)",
       "archivo": "cerebro_elite_top2.bin",
       "num_entradas": 273,
       "tiene_comunicacion": true,
@@ -256,42 +256,42 @@
           "in": 273,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 4.17245e-05,
+          "w_scale": 5.75183e-05,
           "b_offset": 69888,
-          "b_scale": 4.4267e-06
+          "b_scale": 4.6938e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 70144,
-          "w_scale": 2.04057e-05,
+          "w_scale": 2.47219e-05,
           "b_offset": 102912,
-          "b_scale": 6.561e-06
+          "b_scale": 6.6874e-06
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 103040,
-          "w_scale": 2.13811e-05,
+          "w_scale": 2.25442e-05,
           "b_offset": 111232,
-          "b_scale": 9.0189e-06
+          "b_scale": 1.26006e-05
         },
         {
           "in": 64,
           "out": 5,
           "w_offset": 111296,
-          "w_scale": 2.11256e-05,
+          "w_scale": 1.67301e-05,
           "b_offset": 111616,
-          "b_scale": 5.3052e-06
+          "b_scale": 6.3148e-06
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 111621,
-        "w_scale": 1.26559e-05,
+        "w_scale": 1.58465e-05,
         "b_offset": 111877,
-        "b_scale": 5.1792e-06
+        "b_scale": 4.4272e-06
       }
     },
     {
@@ -306,42 +306,42 @@
           "in": 273,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 4.16974e-05,
+          "w_scale": 6.09531e-05,
           "b_offset": 69888,
-          "b_scale": 4.4267e-06
+          "b_scale": 4.729e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 70144,
-          "w_scale": 1.99152e-05,
+          "w_scale": 2.33911e-05,
           "b_offset": 102912,
-          "b_scale": 6.695e-06
+          "b_scale": 7.4795e-06
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 103040,
-          "w_scale": 2.13788e-05,
+          "w_scale": 2.4097e-05,
           "b_offset": 111232,
-          "b_scale": 8.9821e-06
+          "b_scale": 1.15071e-05
         },
         {
           "in": 64,
           "out": 5,
           "w_offset": 111296,
-          "w_scale": 2.16449e-05,
+          "w_scale": 2.40433e-05,
           "b_offset": 111616,
-          "b_scale": 5.5545e-06
+          "b_scale": 8.275e-06
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 111621,
-        "w_scale": 1.31008e-05,
+        "w_scale": 1.65416e-05,
         "b_offset": 111877,
-        "b_scale": 5.0828e-06
+        "b_scale": 1.9961e-06
       }
     },
     {
@@ -356,42 +356,42 @@
           "in": 273,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 4.29095e-05,
+          "w_scale": 5.88391e-05,
           "b_offset": 69888,
-          "b_scale": 4.0035e-06
+          "b_scale": 4.6833e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 70144,
-          "w_scale": 2.08683e-05,
+          "w_scale": 2.52896e-05,
           "b_offset": 102912,
-          "b_scale": 6.1008e-06
+          "b_scale": 6.7108e-06
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 103040,
-          "w_scale": 2.0647e-05,
+          "w_scale": 2.27329e-05,
           "b_offset": 111232,
-          "b_scale": 1.35149e-05
+          "b_scale": 1.2522e-05
         },
         {
           "in": 64,
           "out": 5,
           "w_offset": 111296,
-          "w_scale": 1.52597e-05,
+          "w_scale": 1.75033e-05,
           "b_offset": 111616,
-          "b_scale": 5.2341e-06
+          "b_scale": 6.2792e-06
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 111621,
-        "w_scale": 1.53398e-05,
+        "w_scale": 1.62065e-05,
         "b_offset": 111877,
-        "b_scale": 6.8539e-06
+        "b_scale": 4.308e-06
       }
     }
   ],
@@ -408,42 +408,42 @@
           "in": 253,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 6.03989e-05,
+          "w_scale": 8.20454e-05,
           "b_offset": 64768,
-          "b_scale": 4.6934e-06
+          "b_scale": 4.7619e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 65024,
-          "w_scale": 2.15979e-05,
+          "w_scale": 2.30956e-05,
           "b_offset": 97792,
-          "b_scale": 1.31494e-05
+          "b_scale": 1.58646e-05
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 97920,
-          "w_scale": 2.60056e-05,
+          "w_scale": 3.16917e-05,
           "b_offset": 106112,
-          "b_scale": 2.20873e-05
+          "b_scale": 2.72817e-05
         },
         {
           "in": 64,
           "out": 6,
           "w_offset": 106176,
-          "w_scale": 1.61326e-05,
+          "w_scale": 1.89579e-05,
           "b_offset": 106560,
-          "b_scale": 1.57118e-05
+          "b_scale": 1.99823e-05
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 106566,
-        "w_scale": 1.29843e-05,
+        "w_scale": 1.61067e-05,
         "b_offset": 106822,
-        "b_scale": 5.4265e-06
+        "b_scale": 6.7989e-06
       }
     },
     {
@@ -458,47 +458,47 @@
           "in": 253,
           "out": 256,
           "w_offset": 0,
-          "w_scale": 6.21351e-05,
+          "w_scale": 8.07265e-05,
           "b_offset": 64768,
-          "b_scale": 4.8758e-06
+          "b_scale": 5.6499e-06
         },
         {
           "in": 256,
           "out": 128,
           "w_offset": 65024,
-          "w_scale": 2.2795e-05,
+          "w_scale": 2.5176e-05,
           "b_offset": 97792,
-          "b_scale": 1.26991e-05
+          "b_scale": 1.6078e-05
         },
         {
           "in": 128,
           "out": 64,
           "w_offset": 97920,
-          "w_scale": 3.0499e-05,
+          "w_scale": 4.00548e-05,
           "b_offset": 106112,
-          "b_scale": 2.10204e-05
+          "b_scale": 2.57191e-05
         },
         {
           "in": 64,
           "out": 6,
           "w_offset": 106176,
-          "w_scale": 1.96239e-05,
+          "w_scale": 2.54715e-05,
           "b_offset": 106560,
-          "b_scale": 1.90645e-05
+          "b_scale": 2.17787e-05
         }
       ],
       "capa_senal": {
         "in": 64,
         "out": 4,
         "w_offset": 106566,
-        "w_scale": 1.86603e-05,
+        "w_scale": 2.39073e-05,
         "b_offset": 106822,
-        "b_scale": 5.3849e-06
+        "b_scale": 2.7808e-06
       }
     }
   ],
   "diccionario_lenguaje": {
-    "episodios_evaluados": 40,
+    "episodios_evaluados": 240,
     "modelos": {
       "h0": "final",
       "h1": "final",
@@ -506,258 +506,258 @@
       "b1": "final"
     },
     "resumen": {
-      "victorias_heroes_pct": 7.5,
-      "victorias_dragones_pct": 92.5,
-      "fase_media": 2.02
+      "victorias_heroes_pct": 8.3,
+      "victorias_dragones_pct": 83.3,
+      "fase_media": 2.18
     },
     "heroes": {
-      "muestras": 13694,
-      "silencio_pct": 26.7,
+      "muestras": 75740,
+      "silencio_pct": 18.2,
       "simbolos": {
         "1": {
           "simbolo": "α",
-          "usos": 3507,
-          "frecuencia_pct": 25.6,
-          "significado": "Compañero paralizado ❄️",
-          "lift_principal": 1.16,
+          "usos": 23808,
+          "frecuencia_pct": 31.4,
+          "significado": "¡Paralizado — auxilio!",
+          "lift_principal": 1.49,
           "contextos": [
             {
-              "clave": "compa_paralizado",
-              "etiqueta": "Ve compañero paralizado",
-              "corta": "Compañero paralizado ❄️",
-              "prob_pct": 23.2,
-              "base_pct": 20.0,
-              "lift": 1.16
+              "clave": "paralizado",
+              "etiqueta": "¡Paralizado pidiendo rescate!",
+              "corta": "¡Paralizado — auxilio!",
+              "prob_pct": 38.5,
+              "base_pct": 25.9,
+              "lift": 1.49
             },
-            {
-              "clave": "peligro_inmediato",
-              "etiqueta": "Peligro inmediato (dragón ≤2)",
-              "corta": "¡Peligro inmediato!",
-              "prob_pct": 33.0,
-              "base_pct": 29.1,
-              "lift": 1.13
-            },
-            {
-              "clave": "hp_bajo",
-              "etiqueta": "Herido (1 HP restante)",
-              "corta": "¡Herido (1 ❤️)!",
-              "prob_pct": 17.8,
-              "base_pct": 16.3,
-              "lift": 1.09
-            }
-          ],
-          "oyente": {
-            "n": 2909,
-            "cambio_pct": 22.3,
-            "acerca_pct": 36.3,
-            "aleja_pct": 22.7,
-            "resumen": "Atrae compañero (22% cambia · 36% acerca)"
-          }
-        },
-        "2": {
-          "simbolo": "β",
-          "usos": 3819,
-          "frecuencia_pct": 27.9,
-          "significado": "Pulso táctico (explorando niebla)",
-          "lift_principal": 1.14,
-          "contextos": [
             {
               "clave": "en_niebla",
               "etiqueta": "En Fase 3 (Niebla de guerra)",
               "corta": "Explorando niebla",
-              "prob_pct": 18.0,
-              "base_pct": 15.9,
-              "lift": 1.14
+              "prob_pct": 26.8,
+              "base_pct": 23.2,
+              "lift": 1.15
             },
             {
-              "clave": "compa_paralizado",
-              "etiqueta": "Ve compañero paralizado",
-              "corta": "Compañero paralizado ❄️",
-              "prob_pct": 21.0,
-              "base_pct": 20.0,
-              "lift": 1.05
-            },
-            {
-              "clave": "dragon_cerca",
-              "etiqueta": "Dragón visible cerca (≤4)",
-              "corta": "¡Dragón cerca!",
-              "prob_pct": 53.0,
-              "base_pct": 51.8,
-              "lift": 1.02
+              "clave": "puerta_trancada",
+              "etiqueta": "Portal trancado (cumpliendo tareas)",
+              "corta": "Buscando tarea 🔒",
+              "prob_pct": 55.2,
+              "base_pct": 51.7,
+              "lift": 1.07
             }
           ],
           "oyente": {
-            "n": 3126,
-            "cambio_pct": 22.6,
-            "acerca_pct": 36.0,
-            "aleja_pct": 19.1,
-            "resumen": "Atrae compañero (23% cambia · 36% acerca)"
+            "n": 19528,
+            "cambio_pct": 20.0,
+            "acerca_pct": 35.2,
+            "aleja_pct": 20.8,
+            "resumen": "Atrae compañero (20% cambia · 35% acerca)"
           }
         },
-        "3": {
-          "simbolo": "γ",
-          "usos": 2717,
-          "frecuencia_pct": 19.8,
-          "significado": "¡Herido (1 ❤️)!",
-          "lift_principal": 1.28,
+        "2": {
+          "simbolo": "β",
+          "usos": 6298,
+          "frecuencia_pct": 8.3,
+          "significado": "¡Peligro inmediato!",
+          "lift_principal": 1.51,
           "contextos": [
+            {
+              "clave": "peligro_inmediato",
+              "etiqueta": "Peligro inmediato (dragón ≤2)",
+              "corta": "¡Peligro inmediato!",
+              "prob_pct": 42.4,
+              "base_pct": 28.0,
+              "lift": 1.51
+            },
             {
               "clave": "hp_bajo",
               "etiqueta": "Herido (1 HP restante)",
               "corta": "¡Herido (1 ❤️)!",
-              "prob_pct": 20.9,
-              "base_pct": 16.3,
-              "lift": 1.28
+              "prob_pct": 29.0,
+              "base_pct": 20.0,
+              "lift": 1.45
+            },
+            {
+              "clave": "en_niebla",
+              "etiqueta": "En Fase 3 (Niebla de guerra)",
+              "corta": "Explorando niebla",
+              "prob_pct": 29.1,
+              "base_pct": 23.2,
+              "lift": 1.25
+            }
+          ],
+          "oyente": {
+            "n": 5183,
+            "cambio_pct": 17.9,
+            "acerca_pct": 35.4,
+            "aleja_pct": 19.4,
+            "resumen": "Atrae compañero (18% cambia · 35% acerca)"
+          }
+        },
+        "3": {
+          "simbolo": "γ",
+          "usos": 31871,
+          "frecuencia_pct": 42.1,
+          "significado": "Pulso táctico (veo el portal)",
+          "lift_principal": 1.11,
+          "contextos": [
+            {
+              "clave": "salida_visible",
+              "etiqueta": "Ve la Salida",
+              "corta": "Veo el portal",
+              "prob_pct": 85.4,
+              "base_pct": 77.2,
+              "lift": 1.11
             },
             {
               "clave": "fruta_cerca",
               "etiqueta": "Fruta visible cerca (≤3)",
               "corta": "Fruta cerca",
               "prob_pct": 20.4,
-              "base_pct": 17.2,
-              "lift": 1.19
+              "base_pct": 19.0,
+              "lift": 1.08
             },
             {
-              "clave": "peligro_inmediato",
-              "etiqueta": "Peligro inmediato (dragón ≤2)",
-              "corta": "¡Peligro inmediato!",
-              "prob_pct": 33.8,
-              "base_pct": 29.1,
-              "lift": 1.16
+              "clave": "puerta_trancada",
+              "etiqueta": "Portal trancado (cumpliendo tareas)",
+              "corta": "Buscando tarea 🔒",
+              "prob_pct": 54.5,
+              "base_pct": 51.7,
+              "lift": 1.05
             }
           ],
           "oyente": {
-            "n": 2169,
-            "cambio_pct": 25.3,
-            "acerca_pct": 36.2,
-            "aleja_pct": 25.7,
-            "resumen": "Redirige ruta (25% cambia)"
+            "n": 27396,
+            "cambio_pct": 19.7,
+            "acerca_pct": 34.9,
+            "aleja_pct": 21.0,
+            "resumen": "Atrae compañero (20% cambia · 35% acerca)"
           }
         }
       }
     },
     "bestias": {
-      "muestras": 13694,
-      "silencio_pct": 44.5,
+      "muestras": 75740,
+      "silencio_pct": 19.2,
       "simbolos": {
         "1": {
           "simbolo": "Ω",
-          "usos": 3115,
-          "frecuencia_pct": 22.7,
-          "significado": "Pulso táctico (¡presa paralizada ❄️!)",
-          "lift_principal": 1.09,
+          "usos": 27837,
+          "frecuencia_pct": 36.8,
+          "significado": "Presa en sombra",
+          "lift_principal": 1.2,
           "contextos": [
+            {
+              "clave": "heroe_en_sombra",
+              "etiqueta": "Héroe escondido en sombra",
+              "corta": "Presa en sombra",
+              "prob_pct": 21.5,
+              "base_pct": 17.9,
+              "lift": 1.2
+            },
             {
               "clave": "hay_paralizado",
               "etiqueta": "Hay un héroe paralizado ❄️",
               "corta": "¡Presa paralizada ❄️!",
-              "prob_pct": 57.8,
-              "base_pct": 53.2,
-              "lift": 1.09
+              "prob_pct": 55.0,
+              "base_pct": 51.8,
+              "lift": 1.06
             },
             {
               "clave": "fase_3",
               "etiqueta": "Partida en Fase 3",
               "corta": "Acecho en niebla",
-              "prob_pct": 16.7,
-              "base_pct": 15.9,
-              "lift": 1.05
-            },
-            {
-              "clave": "heroe_en_sombra",
-              "etiqueta": "Héroe escondido en sombra",
-              "corta": "Presa en sombra",
-              "prob_pct": 8.6,
-              "base_pct": 8.2,
-              "lift": 1.04
+              "prob_pct": 24.0,
+              "base_pct": 23.2,
+              "lift": 1.03
             }
           ],
           "oyente": {
-            "n": 3494,
-            "cambio_pct": 19.6,
-            "acerca_pct": 22.0,
-            "aleja_pct": 37.0,
-            "resumen": "Aleja/dispersa (20% cambia · 37% aleja)"
+            "n": 29729,
+            "cambio_pct": 12.4,
+            "acerca_pct": 26.5,
+            "aleja_pct": 36.9,
+            "resumen": "Redirige ruta (12% cambia)"
           }
         },
         "2": {
           "simbolo": "Ψ",
-          "usos": 1231,
-          "frecuencia_pct": 9.0,
-          "significado": "Presa en sombra",
-          "lift_principal": 1.29,
+          "usos": 25691,
+          "frecuencia_pct": 33.9,
+          "significado": "Pulso táctico (¡héroe expuesto!)",
+          "lift_principal": 1.05,
           "contextos": [
             {
-              "clave": "heroe_en_sombra",
-              "etiqueta": "Héroe escondido en sombra",
-              "corta": "Presa en sombra",
-              "prob_pct": 10.6,
-              "base_pct": 8.2,
-              "lift": 1.29
-            },
-            {
-              "clave": "heroe_en_linea_fuego",
-              "etiqueta": "Héroe en línea de fuego 🔥",
-              "corta": "¡En línea de fuego 🔥!",
-              "prob_pct": 36.8,
-              "base_pct": 32.2,
-              "lift": 1.14
+              "clave": "heroe_expuesto",
+              "etiqueta": "Héroe más cercano expuesto",
+              "corta": "¡Héroe expuesto!",
+              "prob_pct": 86.6,
+              "base_pct": 82.1,
+              "lift": 1.05
             },
             {
               "clave": "cerca_salida",
               "etiqueta": "Dragón vigilando la Salida (≤4)",
               "corta": "Vigilando portal",
               "prob_pct": 8.2,
-              "base_pct": 7.6,
-              "lift": 1.08
+              "base_pct": 8.0,
+              "lift": 1.04
+            },
+            {
+              "clave": "companero_cerca",
+              "etiqueta": "Compañero dragón cerca (≤5)",
+              "corta": "Caza en pareja",
+              "prob_pct": 41.4,
+              "base_pct": 41.3,
+              "lift": 1.0
             }
           ],
           "oyente": {
-            "n": 1810,
-            "cambio_pct": 16.8,
-            "acerca_pct": 44.7,
-            "aleja_pct": 24.7,
-            "resumen": "Atrae compañero (17% cambia · 45% acerca)"
+            "n": 31327,
+            "cambio_pct": 18.8,
+            "acerca_pct": 46.1,
+            "aleja_pct": 16.6,
+            "resumen": "Atrae compañero (19% cambia · 46% acerca)"
           }
         },
         "3": {
           "simbolo": "Δ",
-          "usos": 3252,
-          "frecuencia_pct": 23.7,
+          "usos": 7702,
+          "frecuencia_pct": 10.2,
           "significado": "¡En línea de fuego 🔥!",
-          "lift_principal": 1.24,
+          "lift_principal": 1.19,
           "contextos": [
             {
               "clave": "heroe_en_linea_fuego",
               "etiqueta": "Héroe en línea de fuego 🔥",
               "corta": "¡En línea de fuego 🔥!",
-              "prob_pct": 39.7,
-              "base_pct": 32.2,
-              "lift": 1.24
-            },
-            {
-              "clave": "cerca_salida",
-              "etiqueta": "Dragón vigilando la Salida (≤4)",
-              "corta": "Vigilando portal",
-              "prob_pct": 9.3,
-              "base_pct": 7.6,
-              "lift": 1.23
+              "prob_pct": 34.7,
+              "base_pct": 29.1,
+              "lift": 1.19
             },
             {
               "clave": "heroe_cerca",
               "etiqueta": "Héroe cerca (≤4)",
               "corta": "¡Presa cerca!",
-              "prob_pct": 75.8,
-              "base_pct": 66.2,
-              "lift": 1.15
+              "prob_pct": 68.5,
+              "base_pct": 61.2,
+              "lift": 1.12
+            },
+            {
+              "clave": "fase_3",
+              "etiqueta": "Partida en Fase 3",
+              "corta": "Acecho en niebla",
+              "prob_pct": 25.2,
+              "base_pct": 23.2,
+              "lift": 1.09
             }
           ],
           "oyente": {
-            "n": 4117,
-            "cambio_pct": 17.0,
-            "acerca_pct": 34.0,
-            "aleja_pct": 27.7,
-            "resumen": "Redirige ruta (17% cambia)"
+            "n": 8840,
+            "cambio_pct": 19.2,
+            "acerca_pct": 42.8,
+            "aleja_pct": 18.2,
+            "resumen": "Atrae compañero (19% cambia · 43% acerca)"
           }
         }
       }

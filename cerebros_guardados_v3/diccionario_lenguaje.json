@@ -1,5 +1,5 @@
 {
-  "episodios_evaluados": 40,
+  "episodios_evaluados": 240,
   "modelos": {
     "h0": "final",
     "h1": "final",
@@ -7,258 +7,258 @@
     "b1": "final"
   },
   "resumen": {
-    "victorias_heroes_pct": 7.5,
-    "victorias_dragones_pct": 92.5,
-    "fase_media": 2.02
+    "victorias_heroes_pct": 8.3,
+    "victorias_dragones_pct": 83.3,
+    "fase_media": 2.18
   },
   "heroes": {
-    "muestras": 13694,
-    "silencio_pct": 26.7,
+    "muestras": 75740,
+    "silencio_pct": 18.2,
     "simbolos": {
       "1": {
         "simbolo": "α",
-        "usos": 3507,
-        "frecuencia_pct": 25.6,
-        "significado": "Compañero paralizado ❄️",
-        "lift_principal": 1.16,
+        "usos": 23808,
+        "frecuencia_pct": 31.4,
+        "significado": "¡Paralizado — auxilio!",
+        "lift_principal": 1.49,
         "contextos": [
           {
-            "clave": "compa_paralizado",
-            "etiqueta": "Ve compañero paralizado",
-            "corta": "Compañero paralizado ❄️",
-            "prob_pct": 23.2,
-            "base_pct": 20.0,
-            "lift": 1.16
+            "clave": "paralizado",
+            "etiqueta": "¡Paralizado pidiendo rescate!",
+            "corta": "¡Paralizado — auxilio!",
+            "prob_pct": 38.5,
+            "base_pct": 25.9,
+            "lift": 1.49
           },
-          {
-            "clave": "peligro_inmediato",
-            "etiqueta": "Peligro inmediato (dragón ≤2)",
-            "corta": "¡Peligro inmediato!",
-            "prob_pct": 33.0,
-            "base_pct": 29.1,
-            "lift": 1.13
-          },
-          {
-            "clave": "hp_bajo",
-            "etiqueta": "Herido (1 HP restante)",
-            "corta": "¡Herido (1 ❤️)!",
-            "prob_pct": 17.8,
-            "base_pct": 16.3,
-            "lift": 1.09
-          }
-        ],
-        "oyente": {
-          "n": 2909,
-          "cambio_pct": 22.3,
-          "acerca_pct": 36.3,
-          "aleja_pct": 22.7,
-          "resumen": "Atrae compañero (22% cambia · 36% acerca)"
-        }
-      },
-      "2": {
-        "simbolo": "β",
-        "usos": 3819,
-        "frecuencia_pct": 27.9,
-        "significado": "Pulso táctico (explorando niebla)",
-        "lift_principal": 1.14,
-        "contextos": [
           {
             "clave": "en_niebla",
             "etiqueta": "En Fase 3 (Niebla de guerra)",
             "corta": "Explorando niebla",
-            "prob_pct": 18.0,
-            "base_pct": 15.9,
-            "lift": 1.14
+            "prob_pct": 26.8,
+            "base_pct": 23.2,
+            "lift": 1.15
           },
           {
-            "clave": "compa_paralizado",
-            "etiqueta": "Ve compañero paralizado",
-            "corta": "Compañero paralizado ❄️",
-            "prob_pct": 21.0,
-            "base_pct": 20.0,
-            "lift": 1.05
-          },
-          {
-            "clave": "dragon_cerca",
-            "etiqueta": "Dragón visible cerca (≤4)",
-            "corta": "¡Dragón cerca!",
-            "prob_pct": 53.0,
-            "base_pct": 51.8,
-            "lift": 1.02
+            "clave": "puerta_trancada",
+            "etiqueta": "Portal trancado (cumpliendo tareas)",
+            "corta": "Buscando tarea 🔒",
+            "prob_pct": 55.2,
+            "base_pct": 51.7,
+            "lift": 1.07
           }
         ],
         "oyente": {
-          "n": 3126,
-          "cambio_pct": 22.6,
-          "acerca_pct": 36.0,
-          "aleja_pct": 19.1,
-          "resumen": "Atrae compañero (23% cambia · 36% acerca)"
+          "n": 19528,
+          "cambio_pct": 20.0,
+          "acerca_pct": 35.2,
+          "aleja_pct": 20.8,
+          "resumen": "Atrae compañero (20% cambia · 35% acerca)"
         }
       },
-      "3": {
-        "simbolo": "γ",
-        "usos": 2717,
-        "frecuencia_pct": 19.8,
-        "significado": "¡Herido (1 ❤️)!",
-        "lift_principal": 1.28,
+      "2": {
+        "simbolo": "β",
+        "usos": 6298,
+        "frecuencia_pct": 8.3,
+        "significado": "¡Peligro inmediato!",
+        "lift_principal": 1.51,
         "contextos": [
+          {
+            "clave": "peligro_inmediato",
+            "etiqueta": "Peligro inmediato (dragón ≤2)",
+            "corta": "¡Peligro inmediato!",
+            "prob_pct": 42.4,
+            "base_pct": 28.0,
+            "lift": 1.51
+          },
           {
             "clave": "hp_bajo",
             "etiqueta": "Herido (1 HP restante)",
             "corta": "¡Herido (1 ❤️)!",
-            "prob_pct": 20.9,
-            "base_pct": 16.3,
-            "lift": 1.28
+            "prob_pct": 29.0,
+            "base_pct": 20.0,
+            "lift": 1.45
+          },
+          {
+            "clave": "en_niebla",
+            "etiqueta": "En Fase 3 (Niebla de guerra)",
+            "corta": "Explorando niebla",
+            "prob_pct": 29.1,
+            "base_pct": 23.2,
+            "lift": 1.25
+          }
+        ],
+        "oyente": {
+          "n": 5183,
+          "cambio_pct": 17.9,
+          "acerca_pct": 35.4,
+          "aleja_pct": 19.4,
+          "resumen": "Atrae compañero (18% cambia · 35% acerca)"
+        }
+      },
+      "3": {
+        "simbolo": "γ",
+        "usos": 31871,
+        "frecuencia_pct": 42.1,
+        "significado": "Pulso táctico (veo el portal)",
+        "lift_principal": 1.11,
+        "contextos": [
+          {
+            "clave": "salida_visible",
+            "etiqueta": "Ve la Salida",
+            "corta": "Veo el portal",
+            "prob_pct": 85.4,
+            "base_pct": 77.2,
+            "lift": 1.11
           },
           {
             "clave": "fruta_cerca",
             "etiqueta": "Fruta visible cerca (≤3)",
             "corta": "Fruta cerca",
             "prob_pct": 20.4,
-            "base_pct": 17.2,
-            "lift": 1.19
+            "base_pct": 19.0,
+            "lift": 1.08
           },
           {
-            "clave": "peligro_inmediato",
-            "etiqueta": "Peligro inmediato (dragón ≤2)",
-            "corta": "¡Peligro inmediato!",
-            "prob_pct": 33.8,
-            "base_pct": 29.1,
-            "lift": 1.16
+            "clave": "puerta_trancada",
+            "etiqueta": "Portal trancado (cumpliendo tareas)",
+            "corta": "Buscando tarea 🔒",
+            "prob_pct": 54.5,
+            "base_pct": 51.7,
+            "lift": 1.05
           }
         ],
         "oyente": {
-          "n": 2169,
-          "cambio_pct": 25.3,
-          "acerca_pct": 36.2,
-          "aleja_pct": 25.7,
-          "resumen": "Redirige ruta (25% cambia)"
+          "n": 27396,
+          "cambio_pct": 19.7,
+          "acerca_pct": 34.9,
+          "aleja_pct": 21.0,
+          "resumen": "Atrae compañero (20% cambia · 35% acerca)"
         }
       }
     }
   },
   "bestias": {
-    "muestras": 13694,
-    "silencio_pct": 44.5,
+    "muestras": 75740,
+    "silencio_pct": 19.2,
     "simbolos": {
       "1": {
         "simbolo": "Ω",
-        "usos": 3115,
-        "frecuencia_pct": 22.7,
-        "significado": "Pulso táctico (¡presa paralizada ❄️!)",
-        "lift_principal": 1.09,
+        "usos": 27837,
+        "frecuencia_pct": 36.8,
+        "significado": "Presa en sombra",
+        "lift_principal": 1.2,
         "contextos": [
+          {
+            "clave": "heroe_en_sombra",
+            "etiqueta": "Héroe escondido en sombra",
+            "corta": "Presa en sombra",
+            "prob_pct": 21.5,
+            "base_pct": 17.9,
+            "lift": 1.2
+          },
           {
             "clave": "hay_paralizado",
             "etiqueta": "Hay un héroe paralizado ❄️",
             "corta": "¡Presa paralizada ❄️!",
-            "prob_pct": 57.8,
-            "base_pct": 53.2,
-            "lift": 1.09
+            "prob_pct": 55.0,
+            "base_pct": 51.8,
+            "lift": 1.06
           },
           {
             "clave": "fase_3",
             "etiqueta": "Partida en Fase 3",
             "corta": "Acecho en niebla",
-            "prob_pct": 16.7,
-            "base_pct": 15.9,
-            "lift": 1.05
-          },
-          {
-            "clave": "heroe_en_sombra",
-            "etiqueta": "Héroe escondido en sombra",
-            "corta": "Presa en sombra",
-            "prob_pct": 8.6,
-            "base_pct": 8.2,
-            "lift": 1.04
+            "prob_pct": 24.0,
+            "base_pct": 23.2,
+            "lift": 1.03
           }
         ],
         "oyente": {
-          "n": 3494,
-          "cambio_pct": 19.6,
-          "acerca_pct": 22.0,
-          "aleja_pct": 37.0,
-          "resumen": "Aleja/dispersa (20% cambia · 37% aleja)"
+          "n": 29729,
+          "cambio_pct": 12.4,
+          "acerca_pct": 26.5,
+          "aleja_pct": 36.9,
+          "resumen": "Redirige ruta (12% cambia)"
         }
       },
       "2": {
         "simbolo": "Ψ",
-        "usos": 1231,
-        "frecuencia_pct": 9.0,
-        "significado": "Presa en sombra",
-        "lift_principal": 1.29,
+        "usos": 25691,
+        "frecuencia_pct": 33.9,
+        "significado": "Pulso táctico (¡héroe expuesto!)",
+        "lift_principal": 1.05,
         "contextos": [
           {
-            "clave": "heroe_en_sombra",
-            "etiqueta": "Héroe escondido en sombra",
-            "corta": "Presa en sombra",
-            "prob_pct": 10.6,
-            "base_pct": 8.2,
-            "lift": 1.29
-          },
-          {
-            "clave": "heroe_en_linea_fuego",
-            "etiqueta": "Héroe en línea de fuego 🔥",
-            "corta": "¡En línea de fuego 🔥!",
-            "prob_pct": 36.8,
-            "base_pct": 32.2,
-            "lift": 1.14
+            "clave": "heroe_expuesto",
+            "etiqueta": "Héroe más cercano expuesto",
+            "corta": "¡Héroe expuesto!",
+            "prob_pct": 86.6,
+            "base_pct": 82.1,
+            "lift": 1.05
           },
           {
             "clave": "cerca_salida",
             "etiqueta": "Dragón vigilando la Salida (≤4)",
             "corta": "Vigilando portal",
             "prob_pct": 8.2,
-            "base_pct": 7.6,
-            "lift": 1.08
+            "base_pct": 8.0,
+            "lift": 1.04
+          },
+          {
+            "clave": "companero_cerca",
+            "etiqueta": "Compañero dragón cerca (≤5)",
+            "corta": "Caza en pareja",
+            "prob_pct": 41.4,
+            "base_pct": 41.3,
+            "lift": 1.0
           }
         ],
         "oyente": {
-          "n": 1810,
-          "cambio_pct": 16.8,
-          "acerca_pct": 44.7,
-          "aleja_pct": 24.7,
-          "resumen": "Atrae compañero (17% cambia · 45% acerca)"
+          "n": 31327,
+          "cambio_pct": 18.8,
+          "acerca_pct": 46.1,
+          "aleja_pct": 16.6,
+          "resumen": "Atrae compañero (19% cambia · 46% acerca)"
         }
       },
       "3": {
         "simbolo": "Δ",
-        "usos": 3252,
-        "frecuencia_pct": 23.7,
+        "usos": 7702,
+        "frecuencia_pct": 10.2,
         "significado": "¡En línea de fuego 🔥!",
-        "lift_principal": 1.24,
+        "lift_principal": 1.19,
         "contextos": [
           {
             "clave": "heroe_en_linea_fuego",
             "etiqueta": "Héroe en línea de fuego 🔥",
             "corta": "¡En línea de fuego 🔥!",
-            "prob_pct": 39.7,
-            "base_pct": 32.2,
-            "lift": 1.24
-          },
-          {
-            "clave": "cerca_salida",
-            "etiqueta": "Dragón vigilando la Salida (≤4)",
-            "corta": "Vigilando portal",
-            "prob_pct": 9.3,
-            "base_pct": 7.6,
-            "lift": 1.23
+            "prob_pct": 34.7,
+            "base_pct": 29.1,
+            "lift": 1.19
           },
           {
             "clave": "heroe_cerca",
             "etiqueta": "Héroe cerca (≤4)",
             "corta": "¡Presa cerca!",
-            "prob_pct": 75.8,
-            "base_pct": 66.2,
-            "lift": 1.15
+            "prob_pct": 68.5,
+            "base_pct": 61.2,
+            "lift": 1.12
+          },
+          {
+            "clave": "fase_3",
+            "etiqueta": "Partida en Fase 3",
+            "corta": "Acecho en niebla",
+            "prob_pct": 25.2,
+            "base_pct": 23.2,
+            "lift": 1.09
           }
         ],
         "oyente": {
-          "n": 4117,
-          "cambio_pct": 17.0,
-          "acerca_pct": 34.0,
-          "aleja_pct": 27.7,
-          "resumen": "Redirige ruta (17% cambia)"
+          "n": 8840,
+          "cambio_pct": 19.2,
+          "acerca_pct": 42.8,
+          "aleja_pct": 18.2,
+          "resumen": "Atrae compañero (19% cambia · 43% acerca)"
         }
       }
     }

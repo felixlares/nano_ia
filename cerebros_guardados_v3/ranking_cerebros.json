@@ -11,15 +11,15 @@
       "puesto": 2,
       "archivo": "cerebro_campeon_top2.pth",
       "agente": "h1",
-      "episodio": 491,
-      "puntuacion": 1857.6
+      "episodio": 440,
+      "puntuacion": 1966.6
     },
     {
       "puesto": 3,
       "archivo": "cerebro_campeon_top3.pth",
-      "agente": "h0",
-      "episodio": 411,
-      "puntuacion": 1829.4
+      "agente": "h1",
+      "episodio": 458,
+      "puntuacion": 1964.5
     }
   ],
   "elite": [
@@ -27,15 +27,15 @@
       "puesto": 1,
       "archivo": "cerebro_elite_top1.pth",
       "agente": "h0",
-      "episodio": 489,
-      "puntuacion": 1570.1
+      "episodio": 460,
+      "puntuacion": 1657.3
     },
     {
       "puesto": 2,
       "archivo": "cerebro_elite_top2.pth",
-      "agente": "h0",
-      "episodio": 490,
-      "puntuacion": 1491.7
+      "agente": "h1",
+      "episodio": 477,
+      "puntuacion": 1579.5
     }
   ]
 }

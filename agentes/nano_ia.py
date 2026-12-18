@@ -22,6 +22,13 @@ NUM_CARACTERISTICAS_COM = 13                                   # Canal acústico
 NUM_CARACTERISTICAS_HEROE_COM = NUM_CARACTERISTICAS + NUM_CARACTERISTICAS_COM        # 255 entradas
 NUM_CARACTERISTICAS_BESTIA_COM = NUM_CARACTERISTICAS_BESTIA + NUM_CARACTERISTICAS_COM # 243 entradas
 
+# Motor v3 (Tareas aleatorias + Portal trancado + Parálisis/Rescate + Fuego de dragón)
+NUM_CARACTERISTICAS_MISION_HEROE = 18
+NUM_CARACTERISTICAS_MISION_BESTIA = 10
+NUM_CARACTERISTICAS_HEROE_V3 = NUM_CARACTERISTICAS_HEROE_COM + NUM_CARACTERISTICAS_MISION_HEROE     # 273 entradas
+NUM_CARACTERISTICAS_BESTIA_V3 = NUM_CARACTERISTICAS_BESTIA_COM + NUM_CARACTERISTICAS_MISION_BESTIA  # 253 entradas
+NUM_ACCIONES_BESTIA_V3 = 6  # 0..4 movimiento/esperar + 5=Aliento de Fuego (empuje)
+
 
 def _extraer_memoria_400(estado, y, x, filas, columnas):
     """
@@ -432,6 +439,120 @@ def extraer_caracteristicas_bestia_com(estado_bestia):
     return np.concatenate((extraer_caracteristicas_bestia(estado_bestia), _extraer_comunicacion(estado_bestia)))
 
 
+def _extraer_mision_heroe(estado):
+    """
+    Extrae 18 características de Motor v3 para Héroes:
+      - salida_abierta (1), progreso_tareas (1), falta_frutas/switch/gemas (3)
+      - vector objetivo de tarea más cercano: existe, dx, dy, sign(dx), sign(dy), dist (6)
+      - yo_paralizado (1)
+      - vector compañero paralizado visible: existe, dx, dy, sign(dx), sign(dy), dist (6)
+    """
+    vec = np.zeros(NUM_CARACTERISTICAS_MISION_HEROE, dtype=np.float32)
+    vec[10] = 1.0  # dist por defecto objetivo tarea = 1.0
+    vec[17] = 1.0  # dist por defecto compañero paralizado = 1.0
+
+    mis = estado.get("mision") or {}
+    if not mis.get("activa"):
+        vec[0] = 1.0
+        vec[1] = 1.0
+        return vec
+
+    mapa = np.asarray(estado["mapa"], dtype=np.int8)
+    filas, columnas = mapa.shape
+    max_dist = float(filas + columnas)
+    pos_yo = np.argwhere(mapa == 8)
+    if len(pos_yo) == 0:
+        return vec
+    y, x = int(pos_yo[0, 0]), int(pos_yo[0, 1])
+
+    vec[0] = 1.0 if mis.get("salida_abierta", True) else 0.0
+    vec[1] = float(np.clip(mis.get("progreso_tareas", 1.0), 0.0, 1.0))
+    vec[2] = 1.0 if mis.get("falta_frutas") else 0.0
+    vec[3] = 1.0 if mis.get("falta_switch") else 0.0
+    vec[4] = 1.0 if mis.get("falta_gemas") else 0.0
+
+    obj = mis.get("objetivo_tarea")
+    if obj is not None:
+        ox, oy = int(obj[0]), int(obj[1])
+        dx, dy = ox - x, oy - y
+        vec[5] = 1.0
+        vec[6] = dx / float(columnas)
+        vec[7] = dy / float(filas)
+        vec[8] = float(np.sign(dx))
+        vec[9] = float(np.sign(dy))
+        vec[10] = float(abs(dx) + abs(dy)) / max_dist
+
+    vec[11] = 1.0 if mis.get("yo_paralizado") else 0.0
+
+    compa_par = mis.get("compa_paralizado")
+    if compa_par is not None:
+        px, py = int(compa_par[0]), int(compa_par[1])
+        dxp, dyp = px - x, py - y
+        vec[12] = 1.0
+        vec[13] = dxp / float(columnas)
+        vec[14] = dyp / float(filas)
+        vec[15] = float(np.sign(dxp))
+        vec[16] = float(np.sign(dyp))
+        vec[17] = float(abs(dxp) + abs(dyp)) / max_dist
+
+    return vec
+
+
+def _extraer_mision_bestia(estado_bestia):
+    """
+    Extrae 10 características de Motor v3 para Dragones:
+      - fuego_listo (1), fuego_cooldown_norm (1)
+      - heroe_en_linea (1), heroe_en_linea_sombra (1), heroe_en_linea_salida (1)
+      - salida_abierta (1)
+      - hay_paralizado (1), paralizado_dx (1), paralizado_dy (1), paralizado_dist (1)
+    """
+    vec = np.zeros(NUM_CARACTERISTICAS_MISION_BESTIA, dtype=np.float32)
+    vec[9] = 1.0  # dist por defecto a paralizado = 1.0
+
+    mis = estado_bestia.get("mision") or {}
+    if not mis.get("activa"):
+        vec[5] = 1.0
+        return vec
+
+    mapa = np.asarray(estado_bestia["mapa"], dtype=np.int8)
+    filas, columnas = mapa.shape
+    max_dist = float(filas + columnas)
+    pos_yo = np.argwhere(mapa == 8)
+    if len(pos_yo) == 0:
+        return vec
+    y, x = int(pos_yo[0, 0]), int(pos_yo[0, 1])
+
+    cd = int(mis.get("fuego_cooldown", 0))
+    cd_max = max(1, int(mis.get("fuego_cooldown_max", 6)))
+    vec[0] = 1.0 if cd <= 0 else 0.0
+    vec[1] = float(np.clip(cd / float(cd_max), 0.0, 1.0))
+    vec[2] = 1.0 if mis.get("heroe_en_linea") else 0.0
+    vec[3] = 1.0 if mis.get("heroe_en_linea_sombra") else 0.0
+    vec[4] = 1.0 if mis.get("heroe_en_linea_salida") else 0.0
+    vec[5] = 1.0 if mis.get("salida_abierta", True) else 0.0
+
+    pars = mis.get("paralizados") or []
+    if pars:
+        p0 = min(pars, key=lambda p: abs(p["x"] - x) + abs(p["y"] - y))
+        dx, dy = int(p0["x"]) - x, int(p0["y"]) - y
+        vec[6] = 1.0
+        vec[7] = dx / float(columnas)
+        vec[8] = dy / float(filas)
+        vec[9] = float(abs(dx) + abs(dy)) / max_dist
+
+    return vec
+
+
+def extraer_caracteristicas_v3(estado):
+    """Vector de 273 floats para Héroes v3 (255 COM + 18 Misión/Parálisis)."""
+    return np.concatenate((extraer_caracteristicas_com(estado), _extraer_mision_heroe(estado)))
+
+
+def extraer_caracteristicas_bestia_v3(estado_bestia):
+    """Vector de 253 floats para Dragones v3 (243 COM + 10 Fuego/Táctica)."""
+    return np.concatenate((extraer_caracteristicas_bestia_com(estado_bestia), _extraer_mision_bestia(estado_bestia)))
+
+
 class RedNeuronalNano(nn.Module):
     def __init__(self, num_entradas=NUM_CARACTERISTICAS, num_acciones=5):
         super(RedNeuronalNano, self).__init__()
@@ -705,6 +826,7 @@ class AgenteIACom(AgenteIA):
         id_agente,
         reiniciar_historial=False,
         num_entradas=NUM_CARACTERISTICAS_HEROE_COM,
+        num_acciones=5,
         prefijo="heroe",
         carpeta_modelos="cerebros_guardados_com",
     ):
@@ -714,9 +836,10 @@ class AgenteIACom(AgenteIA):
             self.id_agente = str(id_agente)
         self.prefijo = prefijo
         self.num_entradas = num_entradas
-        self.red = RedNeuronalNanoCom(num_entradas=num_entradas)
+        self.num_acciones = num_acciones
+        self.red = RedNeuronalNanoCom(num_entradas=num_entradas, num_acciones=num_acciones)
 
-        self.red_objetivo = RedNeuronalNanoCom(num_entradas=num_entradas)
+        self.red_objetivo = RedNeuronalNanoCom(num_entradas=num_entradas, num_acciones=num_acciones)
         self.red_objetivo.load_state_dict(self.red.state_dict())
         self.red_objetivo.eval()
 
@@ -827,14 +950,18 @@ class AgenteIACom(AgenteIA):
         explorar_sen = random.random() < self.epsilon_senal
 
         if explorar_mov and explorar_sen:
-            return random.randint(0, 4), random.randint(0, NUM_SENALES - 1)
+            return random.randint(0, self.num_acciones - 1), random.randint(0, NUM_SENALES - 1)
 
         caracteristicas = self._extraer(estado)
         entrada_tensor = torch.from_numpy(caracteristicas).unsqueeze(0)
         with torch.no_grad():
             q_mov, q_sen = self.red(entrada_tensor)
 
-        accion_mov = random.randint(0, 4) if explorar_mov else int(torch.argmax(q_mov, dim=1).item())
+        accion_mov = (
+            random.randint(0, self.num_acciones - 1)
+            if explorar_mov
+            else int(torch.argmax(q_mov, dim=1).item())
+        )
         senal = random.randint(0, NUM_SENALES - 1) if explorar_sen else int(torch.argmax(q_sen, dim=1).item())
         return accion_mov, senal
 
@@ -926,6 +1053,93 @@ class AgenteBestiaCom(AgenteIACom):
 
     def _extraer(self, estado):
         return extraer_caracteristicas_bestia_com(estado)
+
+    def _nombre_archivo_final(self):
+        return f"cerebro_bestia_{self.id_agente}_final.pth"
+
+
+class AgenteIAV3(AgenteIACom):
+    """Héroe IA v3 (273 entradas, 5 mov + 4 señales): Tareas, Portal trancado, Parálisis/Rescate y Lenguaje."""
+
+    def __init__(self, id_agente, reiniciar_historial=False, carpeta_modelos="cerebros_guardados_v3"):
+        super().__init__(
+            id_agente=id_agente,
+            reiniciar_historial=reiniciar_historial,
+            num_entradas=NUM_CARACTERISTICAS_HEROE_V3,
+            num_acciones=5,
+            prefijo="heroe",
+            carpeta_modelos=carpeta_modelos,
+        )
+
+    def _extraer(self, estado):
+        return extraer_caracteristicas_v3(estado)
+
+    def heredar_cerebro_previo(self, ruta_pth, epsilon_mov_inicial=0.40, epsilon_sen_inicial=0.65):
+        """Warm-start flexible desde un cerebro COM (255 entradas) o base (242 entradas)."""
+        if not ruta_pth or not os.path.exists(ruta_pth):
+            return False
+        try:
+            pesos = torch.load(ruta_pth, weights_only=True, map_location="cpu")
+        except Exception as exc:
+            print(f"[!] No se pudo leer cerebro previo {ruta_pth}: {exc}")
+            return False
+
+        w_in = pesos.get("capa_entrada.weight")
+        if w_in is None:
+            return False
+        in_prev = int(w_in.shape[1])
+        if in_prev > self.num_entradas:
+            return False
+
+        with torch.no_grad():
+            self.red.capa_entrada.weight[:, :in_prev].copy_(w_in)
+            if in_prev < self.num_entradas:
+                nn.init.normal_(self.red.capa_entrada.weight[:, in_prev:], mean=0.0, std=0.02)
+            self.red.capa_entrada.bias.copy_(pesos["capa_entrada.bias"])
+            self.red.capa_oculta_1.weight.copy_(pesos["capa_oculta_1.weight"])
+            self.red.capa_oculta_1.bias.copy_(pesos["capa_oculta_1.bias"])
+            self.red.capa_oculta_2.weight.copy_(pesos["capa_oculta_2.weight"])
+            self.red.capa_oculta_2.bias.copy_(pesos["capa_oculta_2.bias"])
+
+            out_prev = int(pesos["capa_salida.weight"].shape[0])
+            n_cop = min(out_prev, self.num_acciones)
+            self.red.capa_salida.weight[:n_cop].copy_(pesos["capa_salida.weight"][:n_cop])
+            self.red.capa_salida.bias[:n_cop].copy_(pesos["capa_salida.bias"][:n_cop])
+            if n_cop < self.num_acciones:
+                nn.init.normal_(self.red.capa_salida.weight[n_cop:], mean=0.0, std=0.02)
+                nn.init.zeros_(self.red.capa_salida.bias[n_cop:])
+
+            if "capa_senal.weight" in pesos:
+                self.red.capa_senal.weight.copy_(pesos["capa_senal.weight"])
+                self.red.capa_senal.bias.copy_(pesos["capa_senal.bias"])
+            else:
+                nn.init.normal_(self.red.capa_senal.weight, mean=0.0, std=0.02)
+                nn.init.zeros_(self.red.capa_senal.bias)
+
+        self.red_objetivo.load_state_dict(self.red.state_dict())
+        self.epsilon = float(epsilon_mov_inicial)
+        self.epsilon_senal = float(epsilon_sen_inicial)
+        print(f"[*] Warm-start v3 aplicado a {self.id_agente} desde {ruta_pth} ({in_prev}->{self.num_entradas} in)")
+        return True
+
+
+class AgenteBestiaV3(AgenteIAV3):
+    """Dragón IA v3 (253 entradas, 6 acciones incl. Fuego + 4 señales Ω/Ψ/Δ)."""
+
+    def __init__(self, id_bestia, reiniciar_historial=False, carpeta_modelos="cerebros_guardados_v3"):
+        etiqueta = id_bestia if isinstance(id_bestia, str) else f"b{id_bestia}"
+        AgenteIACom.__init__(
+            self,
+            id_agente=etiqueta,
+            reiniciar_historial=reiniciar_historial,
+            num_entradas=NUM_CARACTERISTICAS_BESTIA_V3,
+            num_acciones=NUM_ACCIONES_BESTIA_V3,
+            prefijo="bestia",
+            carpeta_modelos=carpeta_modelos,
+        )
+
+    def _extraer(self, estado):
+        return extraer_caracteristicas_bestia_v3(estado)
 
     def _nombre_archivo_final(self):
         return f"cerebro_bestia_{self.id_agente}_final.pth"

@@ -5,15 +5,17 @@ import {
   extraerCaracteristicasBestia,
   extraerCaracteristicasHeroeCom,
   extraerCaracteristicasBestiaCom,
+  extraerCaracteristicasHeroeV3,
+  extraerCaracteristicasBestiaV3,
   SIMBOLOS_SENAL,
   COLORES_SENAL,
   SIMBOLOS_SENAL_BESTIA,
   COLORES_SENAL_BESTIA,
-} from "./bosque_engine.js?v=11";
-import { SpritesWeb } from "./sprites_web.js?v=11";
-import { AudioBosque, NarradorLore } from "./audio_bosque.js?v=11";
+} from "./bosque_engine.js?v=12";
+import { SpritesWeb } from "./sprites_web.js?v=12";
+import { AudioBosque, NarradorLore } from "./audio_bosque.js?v=12";
 
-const APP_VERSION = "2026.12.16-v11";
+const APP_VERSION = "2026.12.17-v12";
 const URL_PUBLICA = "https://felixlares.github.io/nano_ia/";
 
 const TAM = 24;
@@ -22,9 +24,10 @@ const ctx = canvas.getContext("2d");
 ctx.imageSmoothingEnabled = false;
 
 const sprites = new SpritesWeb(TAM);
-const sim = new BosqueSim(2, { comunicacion: true, modoCooperativo: true });
+const sim = new BosqueSim(2, { comunicacion: true, modoCooperativo: true, modoMision: true });
 const cargadorClasico = new CargadorCerebros("cerebros");
 const cargadorCom = new CargadorCerebros("cerebros_com");
+const cargadorV3 = new CargadorCerebros("cerebros_v3");
 const audio = new AudioBosque();
 const narrador = new NarradorLore(audio);
 
@@ -46,7 +49,18 @@ const ui = {
   btnCerrarInfo: document.getElementById("btnCerrarInfo"),
   btnVolverBosque: document.getElementById("btnVolverBosque"),
   btnModoCom: document.getElementById("btnModoCom"),
+  btnRayosX: document.getElementById("btnRayosX"),
+  xrayPanel: document.getElementById("xrayPanel"),
+  xrayFocoBtns: [...document.querySelectorAll(".xray-focos .xray-pill")],
+  btnXrayMem: document.getElementById("btnXrayMem"),
+  btnXrayDic: document.getElementById("btnXrayDic"),
+  xrayMente: document.getElementById("xrayMente"),
+  xrayRadio: document.getElementById("xrayRadio"),
+  xrayDicCard: document.getElementById("xrayDicCard"),
+  xrayDicBody: document.getElementById("xrayDicBody"),
+  btnCerrarDic: document.getElementById("btnCerrarDic"),
   hudComBar: document.getElementById("hudComBar"),
+  hudTareasBar: document.getElementById("hudTareasBar"),
   comH0: document.getElementById("comH0"),
   comH1: document.getElementById("comH1"),
   comB0: document.getElementById("comB0"),
@@ -82,8 +96,11 @@ const ui = {
 
 const estadoApp = {
   modo: "ia", // "ia" | "jugar"
+  modoGen: "v3", // "v3" | "com" | "clasico"
   comunicacion: true,
+  modoMision: true,
   comDisponible: false,
+  v3Disponible: false,
   pausado: false,
   pausadoAntesDeInfo: false,
   velocidadIdx: 0,
@@ -106,20 +123,35 @@ const estadoApp = {
   pasosUsuario: 0,
   timerLoop: null,
   timerAutoReset: null,
+  xray: {
+    activo: false,
+    foco: "all", // "all" | "h0" | "h1" | "b0" | "b1"
+    memoria: true,
+    dicAbierto: false,
+    ultimaRadio: null,
+  },
+  diagnostico: { h0: null, h1: null, b0: null, b1: null },
 };
 
 function cargadorActivo() {
-  return estadoApp.comunicacion ? cargadorCom : cargadorClasico;
+  if (estadoApp.modoGen === "v3" && estadoApp.v3Disponible) return cargadorV3;
+  if (estadoApp.modoGen === "com" && estadoApp.comDisponible) return cargadorCom;
+  return cargadorClasico;
 }
 
 function textoEstadoPie() {
-  const modoStr = estadoApp.comunicacion ? "🗣️ COM (αβγ vs ΩΨΔ)" : "Clásico";
+  const modoStr =
+    estadoApp.modoGen === "v3"
+      ? "🔥 V3 Táctico (Tareas+Fuego+COM)"
+      : estadoApp.modoGen === "com"
+      ? "🗣️ COM (αβγ vs ΩΨΔ)"
+      : "🌲 Clásico";
   if (!audio.desbloqueado) {
-    return `v11 · ${modoStr} · Toca la pantalla para activar sonido`;
+    return `v12 · ${modoStr} · Toca la pantalla para activar sonido`;
   }
   return audio.habilitado
-    ? `v11 · ${modoStr} · Audio 🔊`
-    : `v11 · ${modoStr} · Audio silenciado 🔇`;
+    ? `v12 · ${modoStr} · Audio 🔊`
+    : `v12 · ${modoStr} · Audio silenciado 🔇`;
 }
 
 function temaMusicaActual() {
@@ -213,9 +245,13 @@ function obtenerVelocidadActual() {
   return tabla[estadoApp.velocidadIdx];
 }
 
-function renderizarCorazones(hp) {
-  if (hp <= 0) return '<span class="ko">CAÍDO</span>';
-  return "❤️".repeat(hp);
+function renderizarCorazones(j) {
+  if (j.hp <= 0) {
+    return sim.modoMision && j.paralizado
+      ? '<span class="paralizado-txt">❄️ PARALIZADO</span>'
+      : '<span class="ko">CAÍDO</span>';
+  }
+  return "❤️".repeat(j.hp);
 }
 
 function actualizarHUD() {
@@ -232,10 +268,29 @@ function actualizarHUD() {
   const h0 = sim.jugadores[0];
   const h1 = sim.jugadores[1];
   ui.h0Label.textContent = estadoApp.modo === "jugar" ? "H0 (TÚ)" : "H0";
-  ui.h0Hp.innerHTML = renderizarCorazones(h0.hp);
+  ui.h0Hp.innerHTML = renderizarCorazones(h0);
   ui.h0Pts.textContent = `${Math.round(h0.puntuacionActual)} pts · 🍎${h0.frutasComidas}`;
-  ui.h1Hp.innerHTML = renderizarCorazones(h1.hp);
+  ui.h1Hp.innerHTML = renderizarCorazones(h1);
   ui.h1Pts.textContent = `${Math.round(h1.puntuacionActual)} pts · 🍎${h1.frutasComidas}`;
+
+  if (ui.hudTareasBar) {
+    const mostrarTareas = sim.modoMision && sim.faseJuego < 3;
+    ui.hudTareasBar.classList.toggle("oculto", !mostrarTareas);
+    if (mostrarTareas) {
+      ui.hudTareasBar.classList.toggle("abierta", sim.salidaAbierta);
+      if (sim.salidaAbierta) {
+        ui.hudTareasBar.innerHTML = "🔓 <b>¡PORTAL ABIERTO!</b> Cruza la salida";
+      } else {
+        const chips = (sim.tareasActivas || []).map((t) => {
+          const cls = t.completada ? "tarea-chip ok" : "tarea-chip";
+          if (t.tipo === "frutas") return `<span class="${cls}">🍎 ${t.progreso}/${t.meta}</span>`;
+          if (t.tipo === "switch") return `<span class="${cls}">🔘 Switch ${t.progreso}/1</span>`;
+          return `<span class="${cls}">💎 Gemas ${t.progreso}/${t.meta}</span>`;
+        });
+        ui.hudTareasBar.innerHTML = `<span>🔒 Portal:</span> ${chips.join(" ")}`;
+      }
+    }
+  }
 
   ui.hudComBar.classList.toggle("oculto", !estadoApp.comunicacion);
   if (estadoApp.comunicacion) {
@@ -287,14 +342,100 @@ function dibujarBosque() {
     }
   }
 
-  // 3. Portales (entrada azul y salida dorada animada)
+  // 2b. Rayos-X: Mapa de calor de memoria episódica (400 pasos)
+  if (estadoApp.xray.activo && estadoApp.xray.memoria) {
+    dibujarMapaMemoriaXray();
+  }
+
+  // 3. Portales (entrada azul y salida dorada animada o trancada 🔒 en v3)
   ctx.drawImage(sprites.entrada, sim.entrada.x * TAM, sim.entrada.y * TAM);
   const spriteSalida = sprites.salidas[Math.floor(estadoApp.frameRender / 4) % 2];
   ctx.drawImage(spriteSalida, sim.salida.x * TAM, sim.salida.y * TAM);
+  if (sim.modoMision && !sim.salidaAbierta) {
+    const sx = sim.salida.x * TAM;
+    const sy = sim.salida.y * TAM;
+    ctx.save();
+    ctx.fillStyle = "rgba(18, 12, 30, 0.62)";
+    ctx.fillRect(sx, sy, TAM, TAM);
+    ctx.strokeStyle = "#ff5c6c";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 1.5, sy + 1.5, TAM - 3, TAM - 3);
+    ctx.beginPath();
+    ctx.moveTo(sx + 4, sy + 4);
+    ctx.lineTo(sx + TAM - 4, sy + TAM - 4);
+    ctx.moveTo(sx + TAM - 4, sy + 4);
+    ctx.lineTo(sx + 4, sy + TAM - 4);
+    ctx.stroke();
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("🔒", sx + TAM / 2, sy + TAM / 2 + 1);
+    ctx.restore();
+  }
+
+  // 3b. Objetos de tareas v3 (Switch Rúnico 🔘 y Gemas 💎)
+  if (sim.modoMision) {
+    if (sim.switchPos) {
+      const swx = sim.switchPos.x * TAM;
+      const swy = sim.switchPos.y * TAM;
+      const pulso = 0.72 + 0.28 * Math.sin(estadoApp.frameRender * 0.45);
+      const colSw = sim.switchActivado ? "#5af296" : `rgba(255, 204, 64, ${pulso.toFixed(2)})`;
+      ctx.save();
+      ctx.fillStyle = "#241d35";
+      ctx.fillRect(swx + 3, swy + 3, TAM - 6, TAM - 6);
+      ctx.strokeStyle = colSw;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(swx + 3, swy + 3, TAM - 6, TAM - 6);
+      ctx.fillStyle = colSw;
+      ctx.beginPath();
+      ctx.arc(swx + TAM / 2, swy + TAM / 2, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    for (const g of (sim.gemas || [])) {
+      const cx = g.x * TAM + TAM / 2;
+      const cy = g.y * TAM + TAM / 2 + Math.sin(estadoApp.frameRender * 0.35 + g.x) * 1.5;
+      ctx.save();
+      ctx.fillStyle = "#42ecff";
+      ctx.strokeStyle = "#e6fcff";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 8);
+      ctx.lineTo(cx + 7, cy);
+      ctx.lineTo(cx, cy + 8);
+      ctx.lineTo(cx - 7, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 
   // 4. Árboles y frutas
   for (const a of sim.arboles) ctx.drawImage(sprites.arbol, a.x * TAM, a.y * TAM);
   for (const f of sim.frutas) ctx.drawImage(sprites.fruta, f.x * TAM, f.y * TAM);
+
+  // 4b. Llamaradas activas de Aliento de Fuego de los Dragones (v3)
+  if (sim.llamasActivas && sim.llamasActivas.length > 0) {
+    ctx.save();
+    for (const ll of sim.llamasActivas) {
+      const intensidad = ll.ttl >= 2 ? 0.92 : 0.52;
+      ctx.globalAlpha = intensidad;
+      for (const c of ll.celdas) {
+        const cx = c.x * TAM + TAM / 2;
+        const cy = c.y * TAM + TAM / 2;
+        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, TAM * 0.56);
+        grad.addColorStop(0, "#fff48c");
+        grad.addColorStop(0.48, "#ff8b26");
+        grad.addColorStop(1, "rgba(235, 42, 18, 0.15)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, TAM * 0.54, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
 
   // 5. Dragones IA animados (B0 carmesí, B1 obsidiana/esmeralda)
   sim.criaturas.forEach((c, idx) => {
@@ -302,11 +443,29 @@ function dibujarBosque() {
     ctx.drawImage(sprites.dragones[idx % 2][frameAla], c.x * TAM, c.y * TAM);
   });
 
-  // 6. Héroes estilo Link
+  // 6. Héroes estilo Link (activos y paralizados ❄️ en v3)
   sim.jugadores.forEach((j, idx) => {
-    if (j.hp <= 0) return;
     const px = j.x * TAM;
     const py = j.y * TAM;
+    if (j.hp <= 0) {
+      if (sim.modoMision && j.paralizado) {
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.drawImage(sprites.heroes[idx % 2], px, py);
+        ctx.globalAlpha = 1.0;
+        ctx.fillStyle = "rgba(102, 214, 255, 0.38)";
+        ctx.fillRect(px + 1, py + 1, TAM - 2, TAM - 2);
+        ctx.strokeStyle = "#8cf0ff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 1.5, py + 1.5, TAM - 3, TAM - 3);
+        ctx.font = "10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("❄️", px + TAM / 2, py + 5);
+        ctx.restore();
+      }
+      return;
+    }
 
     if (sim.enZonaSegura(j.x, j.y)) {
       ctx.beginPath();
@@ -315,7 +474,6 @@ function dibujarBosque() {
       ctx.arc(px + TAM / 2, py + TAM / 2, TAM / 2 - 1, 0, Math.PI * 2);
       ctx.stroke();
     } else if (estadoApp.modo === "jugar" && idx === 0) {
-      // Aro dorado sutil para localizar rápido a tu personaje en el celular
       ctx.beginPath();
       ctx.strokeStyle = "rgba(255, 224, 96, 0.85)";
       ctx.lineWidth = 1.5;
@@ -422,6 +580,12 @@ function dibujarBosque() {
     }
   }
 
+  // 7c. Rayos-X Cerebral: flechas de Q-values y enlaces acústicos
+  if (estadoApp.xray.activo) {
+    dibujarOverlayRayosX();
+    actualizarPanelRayosX();
+  }
+
   // 8. Destello rojo si un dragón golpeó a un héroe
   if (sim.flashAlerta > 0) {
     ctx.strokeStyle = "#eb3434";
@@ -433,33 +597,401 @@ function dibujarBosque() {
   actualizarHUD();
 }
 
+const ICONOS_ACCION = ["⬆️", "⬇️", "⬅️", "➡️", "⏸️", "🔥"];
+const DELTAS_ACCION = [
+  [0, -1],
+  [0, 1],
+  [-1, 0],
+  [1, 0],
+  [0, 0],
+  [0, 0],
+];
+
+function obtenerDiccionarioLenguaje() {
+  return cargadorActivo().catalogo?.diccionario_lenguaje || null;
+}
+
+function traducirSenalEmergente(esDragon, simCod) {
+  const dic = obtenerDiccionarioLenguaje();
+  const bloque = esDragon ? dic?.bestias : dic?.heroes;
+  const info = bloque?.simbolos?.[String(simCod)];
+  if (!info) return null;
+  return info;
+}
+
+function dibujarMapaMemoriaXray() {
+  const foco = estadoApp.xray.foco;
+  const capas = [];
+  if (foco === "all") {
+    capas.push({ vis: sim.visHeroes[0], ult: sim.ultHeroes[0], rgb: "78, 220, 120" });
+    capas.push({ vis: sim.visHeroes[1], ult: sim.ultHeroes[1], rgb: "92, 178, 250" });
+  } else if (foco === "h0") {
+    capas.push({ vis: sim.visHeroes[0], ult: sim.ultHeroes[0], rgb: "78, 220, 120" });
+  } else if (foco === "h1") {
+    capas.push({ vis: sim.visHeroes[1], ult: sim.ultHeroes[1], rgb: "92, 178, 250" });
+  } else if (foco === "b0") {
+    capas.push({ vis: sim.visBestias[0], ult: sim.ultBestias[0], rgb: "255, 85, 85" });
+  } else if (foco === "b1") {
+    capas.push({ vis: sim.visBestias[1], ult: sim.ultBestias[1], rgb: "255, 165, 56" });
+  }
+
+  const cols = sim.columnas;
+  const filas = sim.filas;
+  const pasoAct = Math.max(1, sim.pasosActuales);
+
+  for (const capa of capas) {
+    if (!capa.vis || !capa.ult) continue;
+    for (let y = 0; y < filas; y++) {
+      const off = y * cols;
+      for (let x = 0; x < cols; x++) {
+        const v = capa.vis[off + x];
+        if (v <= 0) continue;
+        const u = capa.ult[off + x];
+        const rec = u >= 0 ? Math.max(0.15, 1.0 - (pasoAct - u) / Math.max(40, sim.maxPasos * 0.5)) : 0.15;
+        const intensidad = Math.min(1.0, v / 5.0) * 0.22 + rec * 0.24;
+        const alpha = foco === "all" ? intensidad * 0.55 : intensidad;
+        ctx.fillStyle = `rgba(${capa.rgb}, ${alpha.toFixed(3)})`;
+        ctx.fillRect(x * TAM + 2, y * TAM + 2, TAM - 4, TAM - 4);
+      }
+    }
+  }
+}
+
+function dibujarFlechaQ(cx, cy, dx, dy, largo, color, alpha, grueso) {
+  const ex = cx + dx * largo;
+  const ey = cy + dy * largo;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = grueso;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx + dx * 6, cy + dy * 6);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+
+  // Punta de flecha
+  const ang = Math.atan2(dy, dx);
+  const head = 4.5 + grueso * 0.6;
+  ctx.beginPath();
+  ctx.moveTo(ex, ey);
+  ctx.lineTo(ex - head * Math.cos(ang - 0.55), ey - head * Math.sin(ang - 0.55));
+  ctx.lineTo(ex - head * Math.cos(ang + 0.55), ey - head * Math.sin(ang + 0.55));
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function dibujarOverlayRayosX() {
+  const foco = estadoApp.xray.foco;
+  const entidades = [
+    { key: "h0", esDragon: false, idx: 0, x: sim.jugadores[0].x, y: sim.jugadores[0].y, vivo: sim.jugadores[0].hp > 0, color: "#5cf278" },
+    { key: "h1", esDragon: false, idx: 1, x: sim.jugadores[1].x, y: sim.jugadores[1].y, vivo: sim.jugadores[1].hp > 0, color: "#66beff" },
+    { key: "b0", esDragon: true, idx: 0, x: sim.criaturas[0].x, y: sim.criaturas[0].y, vivo: true, color: "#ff5c5c" },
+    { key: "b1", esDragon: true, idx: 1, x: sim.criaturas[1].x, y: sim.criaturas[1].y, vivo: true, color: "#ffaa44" },
+  ];
+
+  // 1. Enlaces acústicos: si un agente está oyendo una señal vigente de su compañero
+  if (estadoApp.comunicacion) {
+    for (const ent of entidades) {
+      if (!ent.vivo) continue;
+      if (foco !== "all" && foco !== ent.key) continue;
+      const canal = ent.esDragon ? sim.senalesBestias : sim.senalesHeroes;
+      const otro = canal?.[1 - ent.idx];
+      if (!otro) continue;
+      const edad = sim.pasosActuales - otro.paso;
+      if (otro.simbolo > 0 && edad >= 0 && edad < sim.ttlSenal) {
+        const paletaCol = ent.esDragon ? COLORES_SENAL_BESTIA : COLORES_SENAL;
+        const col = paletaCol[otro.simbolo] || ent.color;
+        const sx = otro.x * TAM + TAM / 2;
+        const sy = otro.y * TAM + TAM / 2;
+        const tx = ent.x * TAM + TAM / 2;
+        const ty = ent.y * TAM + TAM / 2;
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.52 * Math.max(0.25, 1.0 - edad / sim.ttlSenal);
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // 2. Flechas de intención (Q-values) alrededor de cada agente inspeccionado
+  for (const ent of entidades) {
+    if (!ent.vivo) continue;
+    if (foco !== "all" && foco !== ent.key) continue;
+    const diag = estadoApp.diagnostico[ent.key];
+    const cx = ent.x * TAM + TAM / 2;
+    const cy = ent.y * TAM + TAM / 2;
+
+    // Aro de foco seleccionado
+    if (foco === ent.key) {
+      ctx.save();
+      ctx.strokeStyle = "#f460ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, TAM * 0.68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (!diag || !diag.probsMov) continue;
+
+    const esSolo = foco === ent.key;
+    const escala = esSolo ? 24 : 18;
+    for (let a = 0; a < 4; a++) {
+      const p = diag.probsMov[a] || 0;
+      const ganadora = a === diag.accion;
+      if (!ganadora && p < 0.12) continue;
+      const [dx, dy] = DELTAS_ACCION[a];
+      const largo = 9 + p * escala;
+      const color = ganadora ? "#ffe052" : ent.color;
+      const alpha = ganadora ? 0.96 : Math.min(0.68, 0.22 + p * 0.7);
+      const grueso = ganadora ? (esSolo ? 2.8 : 2.2) : 1.3;
+      dibujarFlechaQ(cx, cy, dx, dy, largo, color, alpha, grueso);
+    }
+
+    // Si decidió quedarse quieto (4) o lanzar Fuego 🔥 (5)
+    if (diag.accion === 4 || diag.accion === 5) {
+      ctx.save();
+      ctx.strokeStyle = diag.accion === 5 ? "#ff7024" : "#ffe052";
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = diag.accion === 5 ? 2.6 : 1.8;
+      ctx.setLineDash(diag.accion === 5 ? [] : [3, 2]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, TAM * 0.58, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Etiqueta de Q máximo sobre el agente enfocado
+    if (esSolo && diag.qMov) {
+      const qMax = diag.qMov[diag.accion];
+      const conf = Math.round((diag.probsMov[diag.accion] || 0) * 100);
+      const tag = `${ent.key.toUpperCase()} Q:${qMax >= 0 ? "+" : ""}${qMax.toFixed(1)} (${conf}%)`;
+      ctx.save();
+      ctx.font = "bold 10px ui-monospace, Consolas, monospace";
+      const tw = ctx.measureText(tag).width + 8;
+      const bx = Math.max(2, Math.min(canvas.width - tw - 2, Math.round(cx - tw / 2)));
+      const by = Math.min(canvas.height - 16, Math.round(cy + TAM / 2 + 4));
+      ctx.fillStyle = "rgba(14, 11, 24, 0.86)";
+      ctx.fillRect(bx, by, tw, 14);
+      ctx.strokeStyle = ent.color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, 13);
+      ctx.fillStyle = "#fff";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tag, bx + 4, by + 7.5);
+      ctx.restore();
+    }
+  }
+}
+
+function actualizarPanelRayosX() {
+  if (!ui.xrayMente || !ui.xrayRadio) return;
+  const foco = estadoApp.xray.foco;
+
+  if (foco === "all") {
+    const chips = ["h0", "h1", "b0", "b1"].map((k) => {
+      const d = estadoApp.diagnostico[k];
+      if (!d || !d.probsMov) return `<span class="xray-q-chip">${k.toUpperCase()}:--</span>`;
+      const conf = Math.round((d.probsMov[d.accion] || 0) * 100);
+      return `<span class="xray-q-chip top">${k.toUpperCase()} ${ICONOS_ACCION[d.accion]}${conf}%</span>`;
+    });
+    ui.xrayMente.innerHTML = chips.join("");
+  } else {
+    const d = estadoApp.diagnostico[foco];
+    if (!d || !d.qMov) {
+      const nota = foco === "h0" && estadoApp.modo === "jugar" ? "Controlado por ti (humano)" : "Sin cerebro activo";
+      ui.xrayMente.innerHTML = `<span class="xray-q-chip">${foco.toUpperCase()}: ${nota}</span>`;
+    } else {
+      const esDragon = foco.startsWith("b");
+      const chipsMov = [];
+      for (let a = 0; a < d.qMov.length; a++) {
+        const cls = a === d.accion ? "xray-q-chip top" : "xray-q-chip";
+        const ic = ICONOS_ACCION[a] || `A${a}`;
+        chipsMov.push(`<span class="${cls}">${ic}${d.qMov[a].toFixed(1)}</span>`);
+      }
+      if (estadoApp.comunicacion && d.qSen) {
+        const pal = esDragon ? SIMBOLOS_SENAL_BESTIA : SIMBOLOS_SENAL;
+        const simTxt = pal[d.senal] || "·";
+        const confS = Math.round((d.probsSen?.[d.senal] || 0) * 100);
+        chipsMov.push(`<span class="xray-q-chip top">🗣️${simTxt} ${confS}%</span>`);
+      }
+      ui.xrayMente.innerHTML = chipsMov.join("");
+    }
+  }
+
+  // Radio / Traductor del lenguaje emergente en vivo
+  if (!estadoApp.comunicacion) {
+    ui.xrayRadio.textContent = "📡 Modo Clásico (sin canal de comunicación)";
+    return;
+  }
+
+  // Buscar la señal más reciente emitida (o filtrada por foco si hay un agente seleccionado)
+  const candidatas = [];
+  (sim.senalesHeroes || []).forEach((e, idx) => {
+    const key = `h${idx}`;
+    if (foco !== "all" && foco !== key) return;
+    const edad = sim.pasosActuales - e.paso;
+    if (e.simbolo > 0 && edad >= 0 && edad < sim.ttlSenal) {
+      candidatas.push({ key, esDragon: false, sim: e.simbolo, paso: e.paso });
+    }
+  });
+  (sim.senalesBestias || []).forEach((e, idx) => {
+    const key = `b${idx}`;
+    if (foco !== "all" && foco !== key) return;
+    const edad = sim.pasosActuales - e.paso;
+    if (e.simbolo > 0 && edad >= 0 && edad < sim.ttlSenal) {
+      candidatas.push({ key, esDragon: true, sim: e.simbolo, paso: e.paso });
+    }
+  });
+  candidatas.sort((a, b) => b.paso - a.paso);
+
+  if (candidatas.length > 0) {
+    estadoApp.xray.ultimaRadio = candidatas[0];
+  }
+
+  const r = estadoApp.xray.ultimaRadio;
+  if (!r) {
+    ui.xrayRadio.textContent = "📡 Silencio en el bosque — esperando señal...";
+    return;
+  }
+  const palSim = r.esDragon ? SIMBOLOS_SENAL_BESTIA : SIMBOLOS_SENAL;
+  const palCol = r.esDragon ? COLORES_SENAL_BESTIA : COLORES_SENAL;
+  const glifo = palSim[r.sim] || "?";
+  const color = palCol[r.sim] || "#40e6ff";
+  const trad = traducirSenalEmergente(r.esDragon, r.sim);
+  const glosa = trad ? trad.significado : "Señal emergente";
+  const liftTxt = trad && trad.lift_principal > 1.05 ? ` · ${trad.lift_principal}x` : "";
+  const oyTxt = trad?.oyente?.cambio_pct ? ` · ${trad.oyente.cambio_pct}% infl.` : "";
+  ui.xrayRadio.style.borderLeftColor = color;
+  ui.xrayRadio.innerHTML =
+    `📡 <b>${r.key.toUpperCase()}</b> [<span style="color:${color};font-weight:900">${glifo}</span>] → ` +
+    `<b>${glosa}</b><span style="opacity:.78">${liftTxt}${oyTxt}</span>`;
+}
+
+function renderizarDiccionarioEmergente() {
+  if (!ui.xrayDicBody) return;
+  const dic = obtenerDiccionarioLenguaje();
+  if (!dic) {
+    ui.xrayDicBody.innerHTML =
+      `<p style="color:var(--muted);margin:0">Activa el modo <b>🗣️ COM</b> para consultar el diccionario causal generado con <code>analizar_lenguaje.py</code>.</p>`;
+    return;
+  }
+
+  const renderGrupo = (titulo, grupo, palCol) => {
+    const filas = ["1", "2", "3"].map((cod) => {
+      const s = grupo?.simbolos?.[cod];
+      if (!s) return "";
+      const col = palCol[Number(cod)] || "#fff";
+      const ctxs = (s.contextos || [])
+        .slice(0, 2)
+        .map((c) => `${c.corta} (${c.prob_pct}%, ${c.lift}x)`)
+        .join(" · ");
+      const oy = s.oyente?.resumen || "Sin medición";
+      return `
+        <div class="dic-row">
+          <div class="dic-row-top">
+            <span class="dic-sym" style="color:${col}">${s.simbolo}</span>
+            <span class="dic-glosa">${s.significado}</span>
+            <span class="dic-freq">${s.frecuencia_pct}%</span>
+          </div>
+          <div class="dic-meta">${ctxs || "Uso exploratorio general"}</div>
+          <div class="dic-meta">↳ Oyente: ${oy}</div>
+        </div>`;
+    });
+    return `<div class="dic-sec-title">${titulo} <span style="opacity:.65;font-weight:600">(silencio ${grupo?.silencio_pct ?? 0}%)</span></div>${filas.join("")}`;
+  };
+
+  const res = dic.resumen || {};
+  const cabecera = `<div class="dic-meta">Evaluado en ${dic.episodios_evaluados || 0} partidas deterministas · Héroes ${res.victorias_heroes_pct ?? 0}% vs Dragones ${res.victorias_dragones_pct ?? 0}%</div>`;
+  ui.xrayDicBody.innerHTML =
+    cabecera +
+    renderGrupo("🗣️ Héroes (H0 ↔ H1)", dic.heroes, COLORES_SENAL) +
+    renderGrupo("🐉 Dragones (B0 ↔ B1)", dic.bestias, COLORES_SENAL_BESTIA);
+}
+
+function seleccionarFocoXray(nuevoFoco) {
+  estadoApp.xray.foco = nuevoFoco;
+  estadoApp.xray.ultimaRadio = null;
+  for (const btn of ui.xrayFocoBtns) {
+    btn.classList.toggle("activo", btn.dataset.foco === nuevoFoco);
+  }
+  dibujarBosque();
+}
+
+function alternarRayosX(forzar = null) {
+  estadoApp.xray.activo = forzar === null ? !estadoApp.xray.activo : Boolean(forzar);
+  ui.btnRayosX.classList.toggle("activo", estadoApp.xray.activo);
+  ui.xrayPanel.classList.toggle("oculto", !estadoApp.xray.activo);
+  if (!estadoApp.xray.activo) {
+    estadoApp.xray.dicAbierto = false;
+    ui.xrayDicCard.classList.add("oculto");
+    ui.btnXrayDic.classList.remove("activo");
+  }
+  dibujarBosque();
+}
+
 function decidirHeroe(idx, estadosH) {
-  if (sim.jugadores[idx].hp <= 0) return { accion: 4, senal: 0 };
+  const key = idx === 0 ? "h0" : "h1";
+  const j = sim.jugadores[idx];
+  const paralizado = sim.modoMision && j.hp <= 0 && j.paralizado;
+  if (j.hp <= 0 && !paralizado) {
+    estadoApp.diagnostico[key] = null;
+    return { accion: 4, senal: 0 };
+  }
   const red = idx === 0 ? estadoApp.redes.h0 : estadoApp.redes.h1;
   if (!red) {
+    estadoApp.diagnostico[key] = null;
     return {
-      accion: Math.floor(Math.random() * 5),
+      accion: paralizado ? 4 : Math.floor(Math.random() * 5),
       senal: estadoApp.comunicacion ? Math.floor(Math.random() * 4) : 0,
     };
   }
-  if (estadoApp.comunicacion && red.tieneComunicacion) {
-    return red.elegirDecisionCom(extraerCaracteristicasHeroeCom(estadosH[idx]));
+  let feat;
+  if (red.numEntradas === 273) {
+    feat = extraerCaracteristicasHeroeV3(estadosH[idx]);
+  } else if (estadoApp.comunicacion && red.tieneComunicacion) {
+    feat = extraerCaracteristicasHeroeCom(estadosH[idx]);
+  } else {
+    feat = extraerCaracteristicasHeroe(estadosH[idx]);
   }
-  return { accion: red.elegirAccion(extraerCaracteristicasHeroe(estadosH[idx])), senal: 0 };
+  const det = red.elegirDecisionDetallada(feat);
+  estadoApp.diagnostico[key] = det;
+  return {
+    accion: paralizado ? 4 : det.accion,
+    senal: estadoApp.comunicacion && red.tieneComunicacion ? det.senal : 0,
+  };
 }
 
 function decidirBestia(idx, estadosB) {
+  const key = idx === 0 ? "b0" : "b1";
   const red = idx === 0 ? estadoApp.redes.b0 : estadoApp.redes.b1;
   if (!red) {
+    estadoApp.diagnostico[key] = null;
     return {
-      accion: Math.floor(Math.random() * 5),
+      accion: Math.floor(Math.random() * (sim.modoMision ? 6 : 5)),
       senal: estadoApp.comunicacion ? Math.floor(Math.random() * 4) : 0,
     };
   }
-  if (estadoApp.comunicacion && red.tieneComunicacion) {
-    return red.elegirDecisionCom(extraerCaracteristicasBestiaCom(estadosB[idx]));
+  let feat;
+  if (red.numEntradas === 253) {
+    feat = extraerCaracteristicasBestiaV3(estadosB[idx]);
+  } else if (estadoApp.comunicacion && red.tieneComunicacion) {
+    feat = extraerCaracteristicasBestiaCom(estadosB[idx]);
+  } else {
+    feat = extraerCaracteristicasBestia(estadosB[idx]);
   }
-  return { accion: red.elegirAccion(extraerCaracteristicasBestia(estadosB[idx])), senal: 0 };
+  const det = red.elegirDecisionDetallada(feat);
+  estadoApp.diagnostico[key] = det;
+  return { accion: det.accion, senal: estadoApp.comunicacion && red.tieneComunicacion ? det.senal : 0 };
 }
 
 function mostrarFinPartida() {
@@ -491,9 +1023,16 @@ function mostrarFinPartida() {
 function reproducirEventosPaso() {
   const evs = sim.eventosUltimoPaso || [];
   if (evs.includes("fruta")) audio.sonidoFruta();
+  if (evs.includes("switch_activado")) audio.sonidoSwitch();
+  if (evs.includes("gema")) audio.sonidoGema();
+  if (evs.includes("puerta_abierta")) audio.sonidoPuertaAbierta();
+  if (evs.includes("rescate")) audio.sonidoRescate();
+  if (evs.includes("fuego_dragon")) audio.sonidoFuegoDragon();
   if (evs.includes("cambio_fase")) audio.sonidoDescubrimiento();
   if (evs.includes("entrada_niebla")) audio.establecerMusica("terror");
-  if (evs.includes("muerte_dragon")) {
+  if (evs.includes("paralizado")) {
+    audio.sonidoParalizado();
+  } else if (evs.includes("muerte_dragon")) {
     audio.sonidoRugidoDragon();
   } else if (evs.includes("mordida_dragon")) {
     audio.sonidoMordidaDragon();
@@ -517,13 +1056,14 @@ function avanzarTurno() {
   let accH0;
   let senH0 = 0;
   if (estadoApp.modo === "jugar") {
+    estadoApp.diagnostico.h0 = null;
     if (sim.jugadores[0].hp > 0) {
       if (estadoApp.colaAccionesH0.length > 0) {
         accH0 = estadoApp.colaAccionesH0.shift();
       } else if (estadoApp.accionMantenerH0 !== null) {
         accH0 = estadoApp.accionMantenerH0;
       } else {
-        accH0 = 4; // Si el usuario no se mueve, se queda quieto pero el reloj y las IAs continúan
+        accH0 = 4;
       }
       if (accH0 !== 4) estadoApp.pasosUsuario += 1;
       if (estadoApp.comunicacion && estadoApp.senalPendienteH0 > 0) {
@@ -532,6 +1072,11 @@ function avanzarTurno() {
       }
     } else {
       accH0 = 4;
+      // Si el jugador está paralizado en v3, todavía puede emitir señales α/β/γ para pedir rescate
+      if (sim.modoMision && sim.jugadores[0].paralizado && estadoApp.comunicacion && estadoApp.senalPendienteH0 > 0) {
+        senH0 = estadoApp.senalPendienteH0;
+        estadoApp.senalPendienteH0 = 0;
+      }
     }
   } else {
     const decH0 = decidirHeroe(0, estadosH);
@@ -584,10 +1129,13 @@ function reiniciarPartida() {
   estadoApp.senalPendienteH0 = 0;
   estadoApp.accionMantenerH0 = null;
   estadoApp.pasosUsuario = 0;
+  estadoApp.xray.ultimaRadio = null;
+  estadoApp.diagnostico = { h0: null, h1: null, b0: null, b1: null };
   ui.bannerOverlay.classList.add("oculto");
   sim.configurarModo({
     comunicacion: estadoApp.comunicacion,
     modoCooperativo: estadoApp.comunicacion,
+    modoMision: estadoApp.modoMision,
   });
   sim.reset(cargadorActivo().catalogo?.record_top1 || 0);
   audio.establecerMusica("leyenda");
@@ -616,10 +1164,20 @@ function cambiarModo(nuevoModo) {
   reiniciarPartida();
 }
 
-async function cargarModoCerebros(usarCom) {
-  estadoApp.comunicacion = Boolean(usarCom) && estadoApp.comDisponible;
+async function cargarModoCerebros(modoDeseado) {
+  let gen = modoDeseado;
+  if (gen === true) gen = estadoApp.v3Disponible ? "v3" : (estadoApp.comDisponible ? "com" : "clasico");
+  if (gen === false) gen = "clasico";
+  if (gen === "v3" && !estadoApp.v3Disponible) gen = estadoApp.comDisponible ? "com" : "clasico";
+  if (gen === "com" && !estadoApp.comDisponible) gen = "clasico";
+
+  estadoApp.modoGen = gen;
+  estadoApp.comunicacion = gen === "v3" || gen === "com";
+  estadoApp.modoMision = gen === "v3";
+
   ui.btnModoCom.classList.toggle("activo", estadoApp.comunicacion);
-  ui.btnModoCom.textContent = estadoApp.comunicacion ? "🗣️ COM" : "🌲 Clásico";
+  ui.btnModoCom.classList.toggle("modo-v3", gen === "v3");
+  ui.btnModoCom.textContent = gen === "v3" ? "🔥 V3" : (gen === "com" ? "🗣️ COM" : "🌲 Clásico");
   actualizarVisibilidadPing();
 
   const carg = cargadorActivo();
@@ -641,9 +1199,12 @@ async function cargarModoCerebros(usarCom) {
   poblarSelect(ui.selB0, cat.bestias, defB0);
   poblarSelect(ui.selB1, cat.bestias, defB1);
 
-  ui.estadoCarga.textContent = estadoApp.comunicacion
-    ? "Descargando cerebros con comunicación..."
-    : "Descargando cerebros clásicos...";
+  ui.estadoCarga.textContent =
+    gen === "v3"
+      ? "Descargando cerebros v3 (Tareas+Fuego+COM)..."
+      : gen === "com"
+      ? "Descargando cerebros con comunicación..."
+      : "Descargando cerebros clásicos...";
   await Promise.all([
     recargarRed("h0", ui.selH0.value),
     recargarRed("h1", ui.selH1.value),
@@ -651,6 +1212,7 @@ async function cargarModoCerebros(usarCom) {
     recargarRed("b1", ui.selB1.value),
   ]);
   ui.estadoCarga.textContent = textoEstadoPie();
+  renderizarDiccionarioEmergente();
   reiniciarPartida();
 }
 
@@ -786,6 +1348,29 @@ function configurarControlesTactilesYTeclado() {
   };
 
   canvas.addEventListener("pointerdown", (ev) => {
+    // En Visor IA con Rayos-X activo, tocar un agente lo enfoca directamente
+    if (estadoApp.modo === "ia" && estadoApp.xray.activo) {
+      const rect = canvas.getBoundingClientRect();
+      const gx = ((ev.clientX - rect.left) / rect.width) * sim.columnas;
+      const gy = ((ev.clientY - rect.top) / rect.height) * sim.filas;
+      const ents = [
+        { k: "h0", x: sim.jugadores[0].x + 0.5, y: sim.jugadores[0].y + 0.5 },
+        { k: "h1", x: sim.jugadores[1].x + 0.5, y: sim.jugadores[1].y + 0.5 },
+        { k: "b0", x: sim.criaturas[0].x + 0.5, y: sim.criaturas[0].y + 0.5 },
+        { k: "b1", x: sim.criaturas[1].x + 0.5, y: sim.criaturas[1].y + 0.5 },
+      ];
+      let mejor = null;
+      let dMin = 2.0;
+      for (const e of ents) {
+        const d = Math.hypot(e.x - gx, e.y - gy);
+        if (d < dMin) {
+          dMin = d;
+          mejor = e.k;
+        }
+      }
+      if (mejor) seleccionarFocoXray(mejor === estadoApp.xray.foco ? "all" : mejor);
+      return;
+    }
     if (estadoApp.modo !== "jugar") return;
     ev.preventDefault();
     canvasPointerId = ev.pointerId;
@@ -875,12 +1460,18 @@ async function iniciar() {
 
     ui.estadoCarga.textContent = "Cargando catálogos de cerebros...";
     try {
+      await cargadorV3.cargarCatalogo();
+      estadoApp.v3Disponible = (cargadorV3.catalogo?.heroes?.length || 0) > 0;
+    } catch {
+      estadoApp.v3Disponible = false;
+    }
+    try {
       await cargadorCom.cargarCatalogo();
       estadoApp.comDisponible = (cargadorCom.catalogo?.heroes?.length || 0) > 0;
     } catch {
       estadoApp.comDisponible = false;
     }
-    if (!estadoApp.comDisponible) {
+    if (!estadoApp.comDisponible && !estadoApp.v3Disponible) {
       ui.btnModoCom.classList.add("oculto");
     }
 
@@ -931,8 +1522,33 @@ async function iniciar() {
       }
     });
     ui.btnModoCom.addEventListener("click", () => {
-      if (!estadoApp.comDisponible) return;
-      cargarModoCerebros(!estadoApp.comunicacion);
+      const orden = [];
+      if (estadoApp.v3Disponible) orden.push("v3");
+      if (estadoApp.comDisponible) orden.push("com");
+      orden.push("clasico");
+      const idxActual = orden.indexOf(estadoApp.modoGen);
+      const sig = orden[(idxActual + 1) % orden.length];
+      cargarModoCerebros(sig);
+    });
+    ui.btnRayosX.addEventListener("click", () => alternarRayosX());
+    for (const btn of ui.xrayFocoBtns) {
+      btn.addEventListener("click", () => seleccionarFocoXray(btn.dataset.foco || "all"));
+    }
+    ui.btnXrayMem.addEventListener("click", () => {
+      estadoApp.xray.memoria = !estadoApp.xray.memoria;
+      ui.btnXrayMem.classList.toggle("activo", estadoApp.xray.memoria);
+      dibujarBosque();
+    });
+    ui.btnXrayDic.addEventListener("click", () => {
+      estadoApp.xray.dicAbierto = !estadoApp.xray.dicAbierto;
+      ui.btnXrayDic.classList.toggle("activo", estadoApp.xray.dicAbierto);
+      ui.xrayDicCard.classList.toggle("oculto", !estadoApp.xray.dicAbierto);
+      if (estadoApp.xray.dicAbierto) renderizarDiccionarioEmergente();
+    });
+    ui.btnCerrarDic.addEventListener("click", () => {
+      estadoApp.xray.dicAbierto = false;
+      ui.btnXrayDic.classList.remove("activo");
+      ui.xrayDicCard.classList.add("oculto");
     });
     ui.btnReiniciar.addEventListener("click", reiniciarPartida);
     ui.btnBannerReiniciar.addEventListener("click", reiniciarPartida);
@@ -962,7 +1578,8 @@ async function iniciar() {
     });
 
     configurarControlesTactilesYTeclado();
-    await cargarModoCerebros(estadoApp.comDisponible);
+    const modoInicial = estadoApp.v3Disponible ? "v3" : (estadoApp.comDisponible ? "com" : "clasico");
+    await cargarModoCerebros(modoInicial);
   } catch (err) {
     console.error(err);
     ui.estadoCarga.textContent = `Error al cargar cerebros: ${err.message}`;

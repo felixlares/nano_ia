@@ -496,5 +496,271 @@
         "b_scale": 1.5738e-06
       }
     }
-  ]
+  ],
+  "diccionario_lenguaje": {
+    "episodios_evaluados": 50,
+    "modelos": {
+      "h0": "top1",
+      "h1": "elite1",
+      "b0": "final",
+      "b1": "final"
+    },
+    "resumen": {
+      "victorias_heroes_pct": 40.0,
+      "victorias_dragones_pct": 60.0,
+      "fase_media": 2.9
+    },
+    "heroes": {
+      "muestras": 8280,
+      "silencio_pct": 40.3,
+      "simbolos": {
+        "1": {
+          "simbolo": "α",
+          "usos": 551,
+          "frecuencia_pct": 6.7,
+          "significado": "Fruta cerca",
+          "lift_principal": 1.35,
+          "contextos": [
+            {
+              "clave": "fruta_cerca",
+              "etiqueta": "Fruta visible cerca (≤3)",
+              "corta": "Fruta cerca",
+              "prob_pct": 28.9,
+              "base_pct": 21.4,
+              "lift": 1.35
+            },
+            {
+              "clave": "salida_visible",
+              "etiqueta": "Ve la Salida",
+              "corta": "Veo el portal",
+              "prob_pct": 55.9,
+              "base_pct": 44.6,
+              "lift": 1.25
+            },
+            {
+              "clave": "peligro_inmediato",
+              "etiqueta": "Peligro inmediato (dragón ≤2)",
+              "corta": "¡Peligro inmediato!",
+              "prob_pct": 47.2,
+              "base_pct": 43.9,
+              "lift": 1.07
+            }
+          ],
+          "oyente": {
+            "n": 652,
+            "cambio_pct": 11.3,
+            "acerca_pct": 35.1,
+            "aleja_pct": 35.1,
+            "resumen": "Redirige ruta (11% cambia)"
+          }
+        },
+        "2": {
+          "simbolo": "β",
+          "usos": 3389,
+          "frecuencia_pct": 40.9,
+          "significado": "Veo el portal",
+          "lift_principal": 1.27,
+          "contextos": [
+            {
+              "clave": "salida_visible",
+              "etiqueta": "Ve la Salida",
+              "corta": "Veo el portal",
+              "prob_pct": 56.5,
+              "base_pct": 44.6,
+              "lift": 1.27
+            },
+            {
+              "clave": "en_sombra",
+              "etiqueta": "Refugiado en sombra segura",
+              "corta": "A salvo en sombra",
+              "prob_pct": 8.0,
+              "base_pct": 7.9,
+              "lift": 1.02
+            },
+            {
+              "clave": "dragon_cerca",
+              "etiqueta": "Dragón visible cerca (≤4)",
+              "corta": "¡Dragón cerca!",
+              "prob_pct": 62.6,
+              "base_pct": 62.5,
+              "lift": 1.0
+            }
+          ],
+          "oyente": {
+            "n": 3359,
+            "cambio_pct": 13.7,
+            "acerca_pct": 31.1,
+            "aleja_pct": 33.5,
+            "resumen": "Redirige ruta (14% cambia)"
+          }
+        },
+        "3": {
+          "simbolo": "γ",
+          "usos": 1006,
+          "frecuencia_pct": 12.1,
+          "significado": "¡Portal hallado en niebla!",
+          "lift_principal": 2.15,
+          "contextos": [
+            {
+              "clave": "salida_en_niebla",
+              "etiqueta": "¡Encontró la Salida en Niebla!",
+              "corta": "¡Portal hallado en niebla!",
+              "prob_pct": 9.6,
+              "base_pct": 4.5,
+              "lift": 2.15
+            },
+            {
+              "clave": "peligro_inmediato",
+              "etiqueta": "Peligro inmediato (dragón ≤2)",
+              "corta": "¡Peligro inmediato!",
+              "prob_pct": 78.1,
+              "base_pct": 43.9,
+              "lift": 1.78
+            },
+            {
+              "clave": "dragon_cerca",
+              "etiqueta": "Dragón visible cerca (≤4)",
+              "corta": "¡Dragón cerca!",
+              "prob_pct": 86.6,
+              "base_pct": 62.5,
+              "lift": 1.38
+            }
+          ],
+          "oyente": {
+            "n": 700,
+            "cambio_pct": 12.1,
+            "acerca_pct": 21.2,
+            "aleja_pct": 48.2,
+            "resumen": "Aleja/dispersa (12% cambia · 48% aleja)"
+          }
+        }
+      }
+    },
+    "bestias": {
+      "muestras": 10634,
+      "silencio_pct": 39.5,
+      "simbolos": {
+        "1": {
+          "simbolo": "Ω",
+          "usos": 538,
+          "frecuencia_pct": 5.1,
+          "significado": "Presa en sombra",
+          "lift_principal": 1.44,
+          "contextos": [
+            {
+              "clave": "heroe_en_sombra",
+              "etiqueta": "Héroe escondido en sombra",
+              "corta": "Presa en sombra",
+              "prob_pct": 11.5,
+              "base_pct": 8.0,
+              "lift": 1.44
+            },
+            {
+              "clave": "cerca_salida",
+              "etiqueta": "Dragón vigilando la Salida (≤4)",
+              "corta": "Vigilando portal",
+              "prob_pct": 7.8,
+              "base_pct": 6.4,
+              "lift": 1.22
+            },
+            {
+              "clave": "heroe_expuesto",
+              "etiqueta": "Héroe más cercano expuesto",
+              "corta": "¡Héroe expuesto!",
+              "prob_pct": 88.5,
+              "base_pct": 92.0,
+              "lift": 0.96
+            }
+          ],
+          "oyente": {
+            "n": 721,
+            "cambio_pct": 16.0,
+            "acerca_pct": 25.2,
+            "aleja_pct": 43.5,
+            "resumen": "Aleja/dispersa (16% cambia · 44% aleja)"
+          }
+        },
+        "2": {
+          "simbolo": "Ψ",
+          "usos": 1568,
+          "frecuencia_pct": 14.7,
+          "significado": "Vigilando portal",
+          "lift_principal": 1.15,
+          "contextos": [
+            {
+              "clave": "cerca_salida",
+              "etiqueta": "Dragón vigilando la Salida (≤4)",
+              "corta": "Vigilando portal",
+              "prob_pct": 7.4,
+              "base_pct": 6.4,
+              "lift": 1.15
+            },
+            {
+              "clave": "heroe_cerca",
+              "etiqueta": "Héroe cerca (≤4)",
+              "corta": "¡Presa cerca!",
+              "prob_pct": 77.3,
+              "base_pct": 70.1,
+              "lift": 1.1
+            },
+            {
+              "clave": "companero_cerca",
+              "etiqueta": "Compañero dragón cerca (≤5)",
+              "corta": "Caza en pareja",
+              "prob_pct": 59.9,
+              "base_pct": 56.5,
+              "lift": 1.06
+            }
+          ],
+          "oyente": {
+            "n": 2163,
+            "cambio_pct": 16.3,
+            "acerca_pct": 30.3,
+            "aleja_pct": 34.3,
+            "resumen": "Redirige ruta (16% cambia)"
+          }
+        },
+        "3": {
+          "simbolo": "Δ",
+          "usos": 4326,
+          "frecuencia_pct": 40.7,
+          "significado": "Pulso táctico (¡héroe expuesto!)",
+          "lift_principal": 1.01,
+          "contextos": [
+            {
+              "clave": "heroe_expuesto",
+              "etiqueta": "Héroe más cercano expuesto",
+              "corta": "¡Héroe expuesto!",
+              "prob_pct": 93.1,
+              "base_pct": 92.0,
+              "lift": 1.01
+            },
+            {
+              "clave": "companero_cerca",
+              "etiqueta": "Compañero dragón cerca (≤5)",
+              "corta": "Caza en pareja",
+              "prob_pct": 56.1,
+              "base_pct": 56.5,
+              "lift": 0.99
+            },
+            {
+              "clave": "cerca_salida",
+              "etiqueta": "Dragón vigilando la Salida (≤4)",
+              "corta": "Vigilando portal",
+              "prob_pct": 6.3,
+              "base_pct": 6.4,
+              "lift": 0.98
+            }
+          ],
+          "oyente": {
+            "n": 5443,
+            "cambio_pct": 13.6,
+            "acerca_pct": 25.6,
+            "aleja_pct": 32.7,
+            "resumen": "Redirige ruta (14% cambia)"
+          }
+        }
+      }
+    }
+  }
 }

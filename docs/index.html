@@ -30,9 +30,9 @@
   <meta name="twitter:description" content="Juega o mira competir a los Héroes y Dragones IA (Double DQN) directo en tu celular." />
   <meta name="twitter:image" content="https://felixlares.github.io/nano_ia/preview.png" />
 
-  <link rel="manifest" href="manifest.json?v=11" />
-  <link rel="icon" type="image/svg+xml" href="icon.svg?v=11" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="manifest" href="manifest.json?v=12" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg?v=12" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <main class="app">
@@ -50,7 +50,10 @@
     <section class="hud" aria-label="Estado de la partida">
       <div class="hud-row">
         <span id="faseBadge" class="badge-fase">FASE 1/3</span>
-        <button id="btnModoCom" class="badge-com activo" type="button" title="Alternar Comunicación Emergente / Clásico">🗣️ COM</button>
+        <div class="hud-badges">
+          <button id="btnModoCom" class="badge-com activo" type="button" title="Cambiar generación: V3 Táctico / COM / Clásico">🔥 V3</button>
+          <button id="btnRayosX" class="badge-xray" type="button" title="Rayos-X Cerebral y Traductor en vivo">🔬 X-Ray</button>
+        </div>
         <span class="hud-meta">Turnos: <span id="turnosTxt">0/400</span></span>
         <span id="recordTxt" class="hud-meta">🏆 --</span>
       </div>
@@ -77,10 +80,39 @@
         <span class="com-slot"><span class="b-color">B0:</span><b id="comB0">·</b></span>
         <span class="com-slot"><span class="b-color">B1:</span><b id="comB1">·</b></span>
       </div>
+      <div id="hudTareasBar" class="hud-tareas-bar oculto"></div>
     </section>
 
     <section class="canvas-wrap">
       <canvas id="bosqueCanvas" width="480" height="720"></canvas>
+
+      <!-- Panel flotante Rayos-X Cerebral + Traductor del Lenguaje en vivo -->
+      <div id="xrayPanel" class="xray-panel oculto" aria-label="Rayos-X Cerebral">
+        <div class="xray-top">
+          <div class="xray-focos" role="group" aria-label="Agente inspeccionado">
+            <button class="xray-pill activo" data-foco="all" type="button">Todos</button>
+            <button class="xray-pill" data-foco="h0" type="button">H0</button>
+            <button class="xray-pill" data-foco="h1" type="button">H1</button>
+            <button class="xray-pill" data-foco="b0" type="button">B0</button>
+            <button class="xray-pill" data-foco="b1" type="button">B1</button>
+          </div>
+          <div class="xray-toggles">
+            <button id="btnXrayMem" class="xray-pill activo" type="button" title="Mapa de calor de memoria (400 pasos)">🗺️ Mem</button>
+            <button id="btnXrayDic" class="xray-pill" type="button" title="Diccionario emergente completo">📖 Dic</button>
+          </div>
+        </div>
+        <div id="xrayMente" class="xray-mente"></div>
+        <div id="xrayRadio" class="xray-radio">📡 Escuchando canal emergente...</div>
+      </div>
+
+      <!-- Tarjeta desplegable del Diccionario Emergente -->
+      <div id="xrayDicCard" class="xray-dic-card oculto" role="dialog" aria-label="Diccionario Emergente">
+        <div class="xray-dic-head">
+          <span>📖 Diccionario Emergente (Causal)</span>
+          <button id="btnCerrarDic" class="xray-pill" type="button">✕</button>
+        </div>
+        <div id="xrayDicBody" class="xray-dic-body"></div>
+      </div>
 
       <!-- Cruceta táctil translúcida flotante (marca de agua sobre el mapa, sin scroll) -->
       <div id="dpadZona" class="dpad-watermark oculto">
@@ -140,7 +172,7 @@
       </div>
     </section>
 
-    <footer id="estadoCarga" class="estado-pie">Inicializando v11...</footer>
+    <footer id="estadoCarga" class="estado-pie">Inicializando v12...</footer>
   </main>
 
   <!-- Página / Modal de Información y Lore -->
@@ -204,6 +236,8 @@
             <li><strong>Sombras Seguras:</strong> el área 3×3 alrededor de cada árbol protege a los héroes de las mordidas (halo verde).</li>
             <li><strong>Vida y Frutas (🍎):</strong> 2 mordidas fuera de sombra eliminan a un héroe. Las frutas restauran <code>+1 ❤️</code> y dan puntos (los dragones también las comen para negarlas).</li>
             <li><strong>Modo Cooperativo (🗣️ COM):</strong> los héroes ganan bonos en equipo si sobreviven juntos. En <strong>🎮 Jugar (H0)</strong> muévete con la cruceta, deslizando el dedo o con <code>WASD/Flechas</code>, y toca <strong>α / β / γ</strong> (o teclas <code>1 / 2 / 3</code>) para hablarle a tu compañero IA.</li>
+            <li><strong>Bosque Táctico (🔥 V3):</strong> en Fase 1 el portal está <strong>trancado 🔒</strong> hasta completar 1 tarea al azar (5 Frutas, Switch Rúnico o 2 Gemas); en Fase 2 el portal aparece aleatorio y exige 2 tareas. Los dragones escupen <strong>Fuego 🔥</strong> para empujar héroes fuera de las sombras o lejos de la salida. Al perder los 2 ❤️ quedas <strong>paralizado ❄️</strong> (aún puedes hablar para que tu compañero te rescate tocándote).</li>
+            <li><strong>Rayos-X Cerebral (🔬 X-Ray):</strong> muestra las flechas de intención (Q-values), el mapa de calor de memoria de 400 pasos y el traductor causal en vivo de ambas lenguas.</li>
           </ul>
         </section>
 
@@ -241,6 +275,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=11"></script>
+  <script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>

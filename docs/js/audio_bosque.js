@@ -231,6 +231,67 @@ export class AudioBosque {
     this._tocarNota(880.0, 0.22, "triangle", 0.20, this.sfxGain, 0.075, 0.01);
   }
 
+  /** 🔥 Llamarada de empuje del Dragón (Motor v3) */
+  sonidoFuegoDragon() {
+    if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;
+    if (!this.ruidoBuffer) return;
+    const now = this.ctx.currentTime;
+    const dur = 0.34;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.ruidoBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(920, now);
+    bp.frequency.exponentialRampToValueAtTime(260, now + dur);
+    bp.Q.value = 1.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.38, now + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now, Math.random() * 0.5, dur + 0.02);
+  }
+
+  /** 🔘 Switch Rúnico activado */
+  sonidoSwitch() {
+    if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;
+    this._tocarNota(330.0, 0.09, "square", 0.16, this.sfxGain, 0.0, 0.008);
+    this._tocarNota(660.0, 0.20, "triangle", 0.24, this.sfxGain, 0.07, 0.01);
+  }
+
+  /** 💎 Gema recogida */
+  sonidoGema() {
+    if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;
+    this._tocarNota(987.77, 0.10, "sine", 0.20, this.sfxGain, 0.0, 0.008);
+    this._tocarNota(1318.51, 0.18, "triangle", 0.22, this.sfxGain, 0.06, 0.008);
+  }
+
+  /** 🔓 Portal desbloqueado al completar tareas */
+  sonidoPuertaAbierta() {
+    if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;
+    const notas = [523.25, 659.25, 783.99, 1046.5];
+    notas.forEach((f, idx) => {
+      this._tocarNota(f, idx === 3 ? 0.42 : 0.14, "triangle", 0.24, this.sfxGain, idx * 0.065, 0.01);
+    });
+  }
+
+  /** ❄️ Héroe paralizado */
+  sonidoParalizado() {
+    if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;
+    this._tocarNota(1174.66, 0.16, "sine", 0.18, this.sfxGain, 0.0, 0.01);
+    this._tocarNota(880.0, 0.24, "sine", 0.16, this.sfxGain, 0.09, 0.01);
+  }
+
+  /** ✨ Rescate cooperativo de compañero paralizado */
+  sonidoRescate() {
+    if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;
+    [523.25, 783.99, 1046.5, 1318.51].forEach((f, idx) => {
+      this._tocarNota(f, 0.20, "sine", 0.22, this.sfxGain, idx * 0.055, 0.008);
+    });
+  }
+
   /** ✨ Sonido de descubrimiento al pasar de un mundo/fase a otro */
   sonidoDescubrimiento() {
     if (!this.habilitado || !this.desbloqueado || !this._asegurarContexto()) return;

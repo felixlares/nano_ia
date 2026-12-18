@@ -22,17 +22,25 @@ COLORES_SENAL_BESTIA = {
 }
 
 
+TIPOS_TAREA_V3 = ("frutas", "switch", "gemas")
+DELTAS_DIR_CARDINAL = {0: (0, -1), 1: (0, 1), 2: (-1, 0), 3: (1, 0)}
+
+
 class BosqueEnv:
-    def __init__(self, num_jugadores, comunicacion=False, modo_cooperativo=False):
+    def __init__(self, num_jugadores, comunicacion=False, modo_cooperativo=False, modo_mision=False):
         self.columnas = 20
         self.filas = 30
         self.num_jugadores = num_jugadores
         self.comunicacion = bool(comunicacion)
         self.modo_cooperativo = bool(modo_cooperativo)
+        self.modo_mision = bool(modo_mision)
         self.ttl_senal = 4       # Turnos que resuena una señal emitida antes de desvanecerse
         self.costo_senal = 0.05  # Pequeño costo vocal para evitar ruido constante sin sentido
+        self.cooldown_fuego_max = 6
+        self.alcance_fuego = 3
+        self.empuje_fuego = 2
         self.tamano_celda = 24
-        self.altura_hud = 64 if self.comunicacion else 48
+        self.altura_hud = 80 if self.modo_mision else (64 if self.comunicacion else 48)
         self.frame_render = 0
         self.flash_alerta = 0
         self.juego_terminado = False
@@ -68,6 +76,21 @@ class BosqueEnv:
         self.senales_bestias = []
         self.eventos_sonido_heroes = []
         self.sonidos = None
+
+        # Estado de Motor v3 (Tareas, Puerta trancada, Fuego de dragón, Parálisis/Rescate)
+        self.tareas_activas = []
+        self.salida_abierta = True
+        self.switch_pos = None
+        self.switch_activado = False
+        self.gemas = []
+        self.gemas_recogidas_fase = 0
+        self.gemas_meta_fase = 2
+        self.frutas_fase = 0
+        self.frutas_meta_fase = 5
+        self.cooldown_fuego_bestias = []
+        self.dir_bestias = []
+        self.llamas_activas = []
+        self.eventos_ultimo_paso = []
 
     def alternar_silencio(self):
         """Activa o silencia las voces de hormiga de los héroes (tecla M)."""
@@ -197,9 +220,10 @@ class BosqueEnv:
 
     def generar_coordenada_vacia(self):
         """Genera una coordenada aleatoria verificando TODOS los elementos actuales."""
-        ocupadas = set(self.arboles + self.frutas + self.criaturas)
+        ocupadas = set(self.arboles + self.frutas + self.criaturas + self.gemas)
         if self.entrada: ocupadas.add(self.entrada)
         if self.salida: ocupadas.add(self.salida)
+        if self.switch_pos: ocupadas.add(self.switch_pos)
         for j in self.jugadores:
             ocupadas.add((j["x"], j["y"]))
 
@@ -218,6 +242,168 @@ class BosqueEnv:
         if nueva_pos is not None:
             self.frutas.append(nueva_pos)
 
+    def _generar_coord_lejana(self, referencia, dist_min=6):
+        """Genera una coordenada vacía respetando una distancia Manhattan mínima a `referencia`."""
+        for _ in range(120):
+            cand = self.generar_coordenada_vacia()
+            if cand is None:
+                return None
+            if referencia is None:
+                return cand
+            if abs(cand[0] - referencia[0]) + abs(cand[1] - referencia[1]) >= dist_min:
+                return cand
+        return self.generar_coordenada_vacia()
+
+    def _configurar_tareas_fase(self, num_tareas):
+        """Configura `num_tareas` aleatorias (Fase 1 = 1, Fase 2 = 2, Fase 3 = 0) en modo_mision."""
+        self.tareas_activas = []
+        self.switch_pos = None
+        self.switch_activado = False
+        self.gemas = []
+        self.gemas_recogidas_fase = 0
+        self.frutas_fase = 0
+
+        if not self.modo_mision or num_tareas <= 0:
+            self.salida_abierta = True
+            return
+
+        self.salida_abierta = False
+        elegidas = random.sample(TIPOS_TAREA_V3, k=min(num_tareas, len(TIPOS_TAREA_V3)))
+        ref_pos = self.entrada
+        for tipo in elegidas:
+            if tipo == "frutas":
+                self.tareas_activas.append({"tipo": "frutas", "meta": self.frutas_meta_fase, "progreso": 0, "completada": False})
+                # Asegurar suficientes frutas disponibles en el mapa
+                while len(self.frutas) < max(self.frutas_meta_fase + 2, self.num_jugadores * 5):
+                    self._generar_fruta_nueva()
+            elif tipo == "switch":
+                self.switch_pos = self._generar_coord_lejana(ref_pos, dist_min=5)
+                self.switch_activado = False
+                self.tareas_activas.append({"tipo": "switch", "meta": 1, "progreso": 0, "completada": False})
+            elif tipo == "gemas":
+                self.gemas = []
+                for _ in range(self.gemas_meta_fase):
+                    g = self._generar_coord_lejana(ref_pos, dist_min=5)
+                    if g is not None:
+                        self.gemas.append(g)
+                self.tareas_activas.append({"tipo": "gemas", "meta": len(self.gemas), "progreso": 0, "completada": False})
+
+    def _verificar_desbloqueo_salida(self, recompensas):
+        """Desbloquea la puerta si todas las tareas activas están completadas."""
+        if not self.modo_mision or self.salida_abierta:
+            return False
+        if self.tareas_activas and all(t["completada"] for t in self.tareas_activas):
+            self.salida_abierta = True
+            self.eventos_ultimo_paso.append("puerta_abierta")
+            for k, j in enumerate(self.jugadores):
+                if j["hp"] > 0:
+                    recompensas[k] += 60.0
+            return True
+        return False
+
+    def _objetivo_tarea_mas_cercano(self, x, y, solo_visibles=False):
+        """Devuelve la coordenada (tx, ty) del objetivo de tarea pendiente más cercano a (x, y)."""
+        if not self.modo_mision or self.salida_abierta:
+            return None
+        candidatos = []
+        for t in self.tareas_activas:
+            if t["completada"]:
+                continue
+            if t["tipo"] == "switch" and self.switch_pos is not None:
+                candidatos.append(self.switch_pos)
+            elif t["tipo"] == "gemas":
+                candidatos.extend(self.gemas)
+            elif t["tipo"] == "frutas":
+                candidatos.extend(self.frutas)
+        if solo_visibles and self.fase_juego == 3:
+            candidatos = [
+                c for c in candidatos if abs(c[0] - x) <= self.radio_niebla and abs(c[1] - y) <= self.radio_niebla
+            ]
+        if not candidatos:
+            return None
+        return min(candidatos, key=lambda c: abs(c[0] - x) + abs(c[1] - y))
+
+    def _buscar_heroe_en_linea_fuego(self, bx, by):
+        """
+        Revisa si hay algún héroe activo en línea cardinal (1..alcance_fuego) sin árbol bloqueando.
+        Devuelve (dir_cardinal, idx_heroe, en_sombra, cerca_salida) o None.
+        """
+        mejor = None
+        mejor_dist = 999
+        for dir_id, (dx, dy) in DELTAS_DIR_CARDINAL.items():
+            for paso in range(1, self.alcance_fuego + 1):
+                tx, ty = bx + dx * paso, by + dy * paso
+                if not self._es_movimiento_valido(tx, ty):
+                    break
+                for h_idx, j in enumerate(self.jugadores):
+                    if j["hp"] > 0 and j["x"] == tx and j["y"] == ty:
+                        if paso < mejor_dist:
+                            mejor_dist = paso
+                            en_som = self._en_zona_segura(tx, ty)
+                            dist_sal = abs(tx - self.salida[0]) + abs(ty - self.salida[1])
+                            cerca_sal = self.salida_abierta and dist_sal <= 3
+                            mejor = (dir_id, h_idx, en_som, cerca_sal)
+        return mejor
+
+    def _ejecutar_aliento_fuego(self, b_idx, bx, by, recompensas, recompensas_bestias):
+        """El dragón lanza fuego en línea de 3 casillas para empujar héroes (2 casillas, sin daño directo)."""
+        if self.cooldown_fuego_bestias[b_idx] > 0:
+            recompensas_bestias[b_idx] -= 2.0
+            return
+
+        self.cooldown_fuego_bestias[b_idx] = self.cooldown_fuego_max
+        objetivo = self._buscar_heroe_en_linea_fuego(bx, by)
+        dir_fuego = objetivo[0] if objetivo is not None else self.dir_bestias[b_idx]
+        self.dir_bestias[b_idx] = dir_fuego
+        dx, dy = DELTAS_DIR_CARDINAL.get(dir_fuego, (1, 0))
+
+        celdas_llama = []
+        for paso in range(1, self.alcance_fuego + 1):
+            tx, ty = bx + dx * paso, by + dy * paso
+            if not self._es_movimiento_valido(tx, ty):
+                break
+            celdas_llama.append((tx, ty))
+
+        self.llamas_activas.append({"bestia": b_idx, "dir": dir_fuego, "celdas": celdas_llama, "ttl": 2})
+        self.eventos_ultimo_paso.append("fuego_dragon")
+
+        impacto_alguno = False
+        for h_idx, j in enumerate(self.jugadores):
+            if j["hp"] <= 0:
+                continue
+            if (j["x"], j["y"]) in celdas_llama:
+                impacto_alguno = True
+                en_sombra_antes = self._en_zona_segura(j["x"], j["y"])
+                dist_sal_antes = abs(j["x"] - self.salida[0]) + abs(j["y"] - self.salida[1])
+
+                # Empujar hasta 2 casillas en la dirección del fuego
+                nx, ny = j["x"], j["y"]
+                for _ in range(self.empuje_fuego):
+                    cand_x, cand_y = nx + dx, ny + dy
+                    if self._es_movimiento_valido(cand_x, cand_y):
+                        nx, ny = cand_x, cand_y
+                    else:
+                        break
+                j["x"], j["y"] = nx, ny
+                en_sombra_despues = self._en_zona_segura(nx, ny)
+                dist_sal_despues = abs(nx - self.salida[0]) + abs(ny - self.salida[1])
+
+                recompensas[h_idx] -= 8.0
+                premio_fuego = 45.0
+                if en_sombra_antes and not en_sombra_despues:
+                    premio_fuego += 90.0  # ¡Lo sacó de la sombra segura!
+                if self.salida_abierta and dist_sal_antes <= 3 and dist_sal_despues > dist_sal_antes:
+                    premio_fuego += 60.0  # ¡Lo alejó del portal antes de escapar!
+                recompensas_bestias[b_idx] += premio_fuego
+                if self.comunicacion or self.modo_cooperativo:
+                    for otro_b in range(len(self.criaturas)):
+                        if otro_b != b_idx:
+                            recompensas_bestias[otro_b] += 20.0
+                self.eventos_ultimo_paso.append("fuego_impacto")
+
+        if not impacto_alguno:
+            recompensas_bestias[b_idx] -= 3.0
+
     def reset(self, meta_ranking=None):
         if meta_ranking is not None:
             self.meta_ranking = float(meta_ranking)
@@ -229,6 +415,12 @@ class BosqueEnv:
         self.frutas = []
         self.criaturas = []
         self.jugadores = []
+        self.switch_pos = None
+        self.switch_activado = False
+        self.gemas = []
+        self.tareas_activas = []
+        self.llamas_activas = []
+        self.eventos_ultimo_paso = []
 
         # 2. Generar entrada
         self.entrada = self.generar_coordenada_vacia()
@@ -265,6 +457,7 @@ class BosqueEnv:
                 "x": self.entrada[0],
                 "y": self.entrada[1],
                 "hp": 2,
+                "paralizado": False,
                 "frutas_comidas": 0, # Nuevo: rastreamos cuántas frutas ha comido
                 "puntuacion_actual": 0.0, # Puntuación base acumulada en la partida actual
             })
@@ -279,7 +472,10 @@ class BosqueEnv:
         self.flash_alerta = 0
         self.ultimas_recompensas_bestias = [0.0] * len(self.criaturas)
         self.puntuaciones_bestias = [0.0] * len(self.criaturas)
+        self.cooldown_fuego_bestias = [0] * len(self.criaturas)
+        self.dir_bestias = [3 if idx % 2 == 0 else 2 for idx in range(len(self.criaturas))]
         self.exploradas_fase3 = [set() for _ in range(self.num_jugadores)]
+        self._configurar_tareas_fase(1 if self.modo_mision else 0)
         self._inicializar_memoria_episodica()
         self._inicializar_comunicacion()
 
@@ -313,19 +509,22 @@ class BosqueEnv:
         return False
 
     def _matar_jugador(self, i, recompensas):
-        """Lógica que se dispara cuando un jugador llega a 0 HP"""
+        """Lógica cuando un jugador llega a 0 HP (en modo_mision queda PARALIZADO y puede hablar/ser rescatado)."""
         jugador = self.jugadores[i]
         recompensas[i] -= 50
-        # En modo cooperativo, perder al compañero también duele al equipo
+        if self.modo_mision:
+            jugador["paralizado"] = True
+            self.eventos_ultimo_paso.append("paralizado")
+        # En modo cooperativo, perder/paralizar al compañero también duele al equipo
         if self.modo_cooperativo:
             for k, otro in enumerate(self.jugadores):
                 if k != i and otro["hp"] > 0:
-                    recompensas[k] -= 30
-        # print(f"¡Jugador {i} ha MUERTO!")
-        # El bosque recupera las frutas
-        for _ in range(jugador["frutas_comidas"]):
-            self._generar_fruta_nueva()
-        jugador["frutas_comidas"] = 0
+                    recompensas[k] -= 25 if self.modo_mision else 30
+        # En modo clásico/com el bosque recupera frutas; en v3 conserva las frutas de la fase
+        if not self.modo_mision:
+            for _ in range(jugador["frutas_comidas"]):
+                self._generar_fruta_nueva()
+            jugador["frutas_comidas"] = 0
 
     def _finalizar_step(self, recompensas, recompensas_bestias=None):
         """Acumula la puntuación base de héroes y bestias y devuelve el estado actualizado."""
@@ -346,6 +545,15 @@ class BosqueEnv:
         # NUEVO: Incrementar el contador de pasos en cada tick del juego
         self.pasos_actuales += 1
         self.eventos_sonido_heroes = []
+        self.eventos_ultimo_paso = []
+        # Decrementar TTL de llamas visuales y cooldowns de fuego
+        if self.llamas_activas:
+            self.llamas_activas = [
+                {**ll, "ttl": ll["ttl"] - 1} for ll in self.llamas_activas if ll["ttl"] > 1
+            ]
+        for b_idx in range(len(self.cooldown_fuego_bestias)):
+            if self.cooldown_fuego_bestias[b_idx] > 0:
+                self.cooldown_fuego_bestias[b_idx] -= 1
 
         recompensas = [0.0] * self.num_jugadores
         recompensas_bestias = [0.0] * len(self.criaturas)
@@ -377,15 +585,30 @@ class BosqueEnv:
         # 1. MOVER JUGADORES
         fase_cambiada_este_turno = False
         for i, jugador in enumerate(self.jugadores):
-            if jugador["hp"] <= 0: continue
+            if jugador["hp"] <= 0:
+                # En Motor v3, el héroe paralizado no se mueve pero SÍ puede hablar (α/β/γ)
+                if self.modo_mision and jugador.get("paralizado") and self.comunicacion:
+                    senal_i = senales[i] if (senales is not None and i < len(senales)) else 0
+                    self._registrar_senal(False, i, jugador["x"], jugador["y"], senal_i, recompensas)
+                continue
 
             # Guardamos la posición antes de mover para saber si se quedó trabado
             x_ant, y_ant = jugador["x"], jugador["y"]
-            salida_visible_antes = (self.fase_juego < 3) or (
-                abs(x_ant - self.salida[0]) <= self.radio_niebla
-                and abs(y_ant - self.salida[1]) <= self.radio_niebla
-            )
-            dist_salida_ant = abs(x_ant - self.salida[0]) + abs(y_ant - self.salida[1])
+            if self.modo_mision and not self.salida_abierta:
+                objetivo_antes = self._objetivo_tarea_mas_cercano(x_ant, y_ant, solo_visibles=True)
+                obj_vis_antes = objetivo_antes is not None
+                dist_obj_ant = (
+                    abs(x_ant - objetivo_antes[0]) + abs(y_ant - objetivo_antes[1])
+                    if objetivo_antes is not None
+                    else 0
+                )
+            else:
+                objetivo_antes = self.salida
+                obj_vis_antes = (self.fase_juego < 3) or (
+                    abs(x_ant - self.salida[0]) <= self.radio_niebla
+                    and abs(y_ant - self.salida[1]) <= self.radio_niebla
+                )
+                dist_obj_ant = abs(x_ant - self.salida[0]) + abs(y_ant - self.salida[1])
 
             jugador["x"], jugador["y"] = self._mover_entidad(jugador["x"], jugador["y"], acciones[i])
             pos = (jugador["x"], jugador["y"])
@@ -401,10 +624,25 @@ class BosqueEnv:
             else:
                 recompensas[i] -= 1  # Penalización normal por el paso del tiempo
 
-            # Reward Shaping: premiar acercarse / castigar alejarse solo si la salida era visible
-            if salida_visible_antes:
-                dist_salida_nueva = abs(jugador["x"] - self.salida[0]) + abs(jugador["y"] - self.salida[1])
-                recompensas[i] += (dist_salida_ant - dist_salida_nueva) * self.recompensa_acercamiento
+            # Reward Shaping: apunta al objetivo de tarea si la puerta está trancada, o al portal si está abierto
+            if obj_vis_antes and objetivo_antes is not None:
+                dist_obj_nueva = abs(jugador["x"] - objetivo_antes[0]) + abs(jugador["y"] - objetivo_antes[1])
+                recompensas[i] += (dist_obj_ant - dist_obj_nueva) * self.recompensa_acercamiento
+
+            # Rescate cooperativo en Motor v3: tocar a un compañero paralizado lo revive con 1 ❤️
+            if self.modo_mision:
+                for k, otro in enumerate(self.jugadores):
+                    if k != i and otro.get("paralizado") and otro["hp"] <= 0:
+                        if otro["x"] == jugador["x"] and otro["y"] == jugador["y"]:
+                            otro["hp"] = 1
+                            otro["paralizado"] = False
+                            recompensas[i] += 90.0
+                            recompensas[k] += 60.0
+                            for b_idx in range(len(self.criaturas)):
+                                recompensas_bestias[b_idx] -= 30.0
+                            self.eventos_ultimo_paso.append("rescate")
+                            if self.fase_juego == 3:
+                                self.exploradas_fase3[k].update(self._celdas_en_vision(otro["x"], otro["y"]))
 
             # Comer fruta (cura hasta hp_max_heroe para mantener la regla de 2 toques letales)
             if pos in self.frutas:
@@ -412,6 +650,58 @@ class BosqueEnv:
                 jugador["frutas_comidas"] += 1
                 self.frutas.remove(pos)
                 recompensas[i] += 20  # ¡Antes era 10, ahora es un manjar!
+                self.eventos_ultimo_paso.append("fruta")
+                if self.modo_mision:
+                    for t in self.tareas_activas:
+                        if t["tipo"] == "frutas" and not t["completada"]:
+                            self.frutas_fase += 1
+                            t["progreso"] = min(t["meta"], self.frutas_fase)
+                            recompensas[i] += 15.0
+                            if self.modo_cooperativo:
+                                for k, otro in enumerate(self.jugadores):
+                                    if k != i and otro["hp"] > 0:
+                                        recompensas[k] += 10.0
+                            if t["progreso"] >= t["meta"]:
+                                t["completada"] = True
+                                recompensas[i] += 40.0
+                                self.eventos_ultimo_paso.append("tarea_completada")
+                            elif len(self.frutas) < (t["meta"] - t["progreso"]):
+                                self._generar_fruta_nueva()
+                    self._verificar_desbloqueo_salida(recompensas)
+
+            # Tareas v3: Switch Rúnico y Gemas
+            if self.modo_mision and not self.salida_abierta:
+                if self.switch_pos is not None and not self.switch_activado and pos == self.switch_pos:
+                    self.switch_activado = True
+                    for t in self.tareas_activas:
+                        if t["tipo"] == "switch" and not t["completada"]:
+                            t["progreso"] = 1
+                            t["completada"] = True
+                    recompensas[i] += 70.0
+                    if self.modo_cooperativo:
+                        for k, otro in enumerate(self.jugadores):
+                            if k != i and otro["hp"] > 0:
+                                recompensas[k] += 45.0
+                    self.eventos_ultimo_paso.append("switch_activado")
+                    self._verificar_desbloqueo_salida(recompensas)
+
+                if pos in self.gemas:
+                    self.gemas.remove(pos)
+                    self.gemas_recogidas_fase += 1
+                    recompensas[i] += 45.0
+                    if self.modo_cooperativo:
+                        for k, otro in enumerate(self.jugadores):
+                            if k != i and otro["hp"] > 0:
+                                recompensas[k] += 25.0
+                    self.eventos_ultimo_paso.append("gema")
+                    for t in self.tareas_activas:
+                        if t["tipo"] == "gemas" and not t["completada"]:
+                            t["progreso"] = min(t["meta"], self.gemas_recogidas_fase)
+                            if t["progreso"] >= t["meta"]:
+                                t["completada"] = True
+                                recompensas[i] += 45.0
+                                self.eventos_ultimo_paso.append("tarea_completada")
+                    self._verificar_desbloqueo_salida(recompensas)
 
             # Exploración en Fase 3: premiar descubrimiento de niebla nueva (1 vez por casilla)
             if self.fase_juego == 3:
@@ -421,10 +711,12 @@ class BosqueEnv:
                     self.exploradas_fase3[i].update(nuevas)
                     recompensas[i] += len(nuevas) * self.recompensa_niebla
 
-            # Ganar
-            # --- NUEVO: SISTEMA DE 3 FASES ---
+            # Ganar / Cruzar Portal (solo si la puerta está abierta!)
             if pos == self.salida and not fase_cambiada_este_turno:
-                if self.fase_juego == 1:
+                if self.modo_mision and not self.salida_abierta:
+                    # Puerta trancada: pequeño aviso negativo para no perder tiempo chocando
+                    recompensas[i] -= 2.0
+                elif self.fase_juego == 1:
                     recompensas[i] += 100
                     if self.modo_cooperativo:
                         for k, otro in enumerate(self.jugadores):
@@ -434,9 +726,16 @@ class BosqueEnv:
                     self.frutas = []
                     for _ in range(self.num_jugadores * 5):
                         self._generar_fruta_nueva()
-                    # Intercambiar Puertas (Teletransporte de salida)
-                    self.entrada, self.salida = self.salida, self.entrada
-                    self.fase_juego = 2
+                    if self.modo_mision:
+                        # En v3 Fase 2: la nueva entrada es la salida anterior y la salida aparece ALEATORIA en el mapa
+                        self.entrada = self.salida
+                        self.salida = self._generar_coord_lejana(self.entrada, dist_min=8) or self.entrada
+                        self.fase_juego = 2
+                        self._configurar_tareas_fase(2)
+                    else:
+                        self.entrada, self.salida = self.salida, self.entrada
+                        self.fase_juego = 2
+                    self.eventos_ultimo_paso.append("cambio_fase")
                     fase_cambiada_este_turno = True
                     
                 elif self.fase_juego == 2:
@@ -445,10 +744,17 @@ class BosqueEnv:
                         for k, otro in enumerate(self.jugadores):
                             if k != i and otro["hp"] > 0:
                                 recompensas[k] += 150
-                    # Intercambiar Puertas nuevamente
-                    self.entrada, self.salida = self.salida, self.entrada
-                    self.fase_juego = 3
+                    if self.modo_mision:
+                        self.entrada = self.salida
+                        self.salida = self._generar_coord_lejana(self.entrada, dist_min=8) or self.entrada
+                        self.fase_juego = 3
+                        self._configurar_tareas_fase(0)  # Fase 3: niebla de guerra con portal desbloqueado
+                    else:
+                        self.entrada, self.salida = self.salida, self.entrada
+                        self.fase_juego = 3
                     self._inicializar_exploracion_fase3()
+                    self.eventos_ultimo_paso.append("cambio_fase")
+                    self.eventos_ultimo_paso.append("entrada_niebla")
                     fase_cambiada_este_turno = True
                     
                 elif self.fase_juego == 3:
@@ -465,6 +771,7 @@ class BosqueEnv:
                     self.ganador_id = i # Registramos quién fue el campeón
                     self.ganador_bando = "heroes"
                     self.juego_terminado = True
+                    self.eventos_ultimo_paso.append("victoria_heroes")
                     for b_idx in range(len(self.criaturas)):
                         recompensas_bestias[b_idx] -= 200.0
                     return self._finalizar_step(recompensas, recompensas_bestias)
@@ -478,13 +785,26 @@ class BosqueEnv:
             if acciones_bestias is not None and b_idx < len(acciones_bestias):
                 accion_b = acciones_bestias[b_idx]
             else:
-                accion_b = random.randint(0, 4)
+                accion_b = random.randint(0, 5 if self.modo_mision else 4)
 
             dist_ant = (
                 min(abs(cx - hx) + abs(cy - hy) for hx, hy in heroes_vivos_pos)
                 if heroes_vivos_pos
                 else 0
             )
+            if self.modo_mision and accion_b == 5:
+                nx, ny = cx, cy
+                self._registrar_movimiento_memoria(True, b_idx, nx, ny, 4)
+                if self.comunicacion:
+                    senal_b = senales_bestias[b_idx] if (senales_bestias is not None and b_idx < len(senales_bestias)) else 0
+                    self._registrar_senal(True, b_idx, nx, ny, senal_b, recompensas_bestias)
+                recompensas_bestias[b_idx] -= 1.0
+                self._ejecutar_aliento_fuego(b_idx, cx, cy, recompensas, recompensas_bestias)
+                nuevas_criaturas.append((nx, ny))
+                continue
+
+            if 0 <= accion_b <= 3 and b_idx < len(self.dir_bestias):
+                self.dir_bestias[b_idx] = accion_b
             nx, ny = self._mover_entidad(cx, cy, accion_b)
             self._registrar_movimiento_memoria(True, b_idx, nx, ny, accion_b)
             if self.comunicacion:
@@ -623,6 +943,13 @@ class BosqueEnv:
                 hist_b[-1][2] if len(hist_b) >= 1 else -1,
                 hist_b[-2][2] if len(hist_b) >= 2 else -1,
             )
+            fuego_obj = self._buscar_heroe_en_linea_fuego(bx, by) if self.modo_mision else None
+            paralizados_b = [
+                {"x": j["x"], "y": j["y"]}
+                for j in self.jugadores
+                if j["hp"] <= 0 and j.get("paralizado")
+            ]
+            cd_f = self.cooldown_fuego_bestias[b_idx] if b_idx < len(self.cooldown_fuego_bestias) else 0
             estados_bestias.append(
                 {
                     "mapa": mapa,
@@ -637,6 +964,16 @@ class BosqueEnv:
                     "max_pasos": self.max_pasos,
                     "casillas_unicas": int(np.count_nonzero(self.visitas_bestias[b_idx])),
                     "comunicacion": self._obtener_info_comunicacion(True, b_idx),
+                    "mision": {
+                        "activa": self.modo_mision,
+                        "salida_abierta": self.salida_abierta,
+                        "fuego_cooldown": cd_f,
+                        "fuego_cooldown_max": self.cooldown_fuego_max,
+                        "heroe_en_linea": fuego_obj is not None,
+                        "heroe_en_linea_sombra": bool(fuego_obj[2]) if fuego_obj is not None else False,
+                        "heroe_en_linea_salida": bool(fuego_obj[3]) if fuego_obj is not None else False,
+                        "paralizados": paralizados_b,
+                    },
                 }
             )
 
@@ -683,8 +1020,8 @@ class BosqueEnv:
                 if otro_jugador["hp"] > 0 and j != i:
                     mapa[otro_jugador["y"]][otro_jugador["x"]] = 7
 
-            # 8. Imprimir a la propia IA ("YO") -> Valor 8
-            if jugador["hp"] > 0:
+            # 8. Imprimir a la propia IA ("YO") -> Valor 8 (incluso si está paralizada para que su red pueda hablar)
+            if jugador["hp"] > 0 or (self.modo_mision and jugador.get("paralizado")):
                 mapa[jugador["y"]][jugador["x"]] = 8
 
             # --- NUEVO: NIEBLA DE GUERRA (Solo en Fase 3) ---
@@ -705,9 +1042,42 @@ class BosqueEnv:
                 hist_h[-1][2] if len(hist_h) >= 1 else -1,
                 hist_h[-2][2] if len(hist_h) >= 2 else -1,
             )
+            # Info estructurada de Motor v3 para el héroe
+            if self.modo_mision:
+                total_t = max(1, len(self.tareas_activas))
+                comp_t = sum(1 for t in self.tareas_activas if t["completada"])
+                progreso_t = 1.0 if self.salida_abierta else (comp_t / float(total_t))
+                falta_frutas = any(t["tipo"] == "frutas" and not t["completada"] for t in self.tareas_activas)
+                falta_switch = any(t["tipo"] == "switch" and not t["completada"] for t in self.tareas_activas)
+                falta_gemas = any(t["tipo"] == "gemas" and not t["completada"] for t in self.tareas_activas)
+                obj_t = self._objetivo_tarea_mas_cercano(jugador["x"], jugador["y"], solo_visibles=True)
+                compa_par = None
+                for k, otro in enumerate(self.jugadores):
+                    if k != i and otro["hp"] <= 0 and otro.get("paralizado"):
+                        visible_par = (self.fase_juego < 3) or (
+                            abs(otro["x"] - jugador["x"]) <= self.radio_niebla
+                            and abs(otro["y"] - jugador["y"]) <= self.radio_niebla
+                        )
+                        if visible_par:
+                            compa_par = (otro["x"], otro["y"])
+                info_mision_h = {
+                    "activa": True,
+                    "salida_abierta": self.salida_abierta,
+                    "progreso_tareas": progreso_t,
+                    "falta_frutas": falta_frutas,
+                    "falta_switch": falta_switch,
+                    "falta_gemas": falta_gemas,
+                    "objetivo_tarea": obj_t,
+                    "yo_paralizado": bool(jugador.get("paralizado")),
+                    "compa_paralizado": compa_par,
+                }
+            else:
+                info_mision_h = {"activa": False, "salida_abierta": True}
+
             estado_personal = {
                 "mapa": mapa,             # Lo que la IA "ve"
                 "hp": jugador["hp"],      # Su vida actual
+                "paralizado": bool(jugador.get("paralizado")),
                 "frutas": jugador["frutas_comidas"], # Su inventario
                 "exploradas_fase3": set(self.exploradas_fase3[i]) if self.fase_juego == 3 else set(),
                 "puntuacion_actual": jugador["puntuacion_actual"],
@@ -719,6 +1089,7 @@ class BosqueEnv:
                 "max_pasos": self.max_pasos,
                 "casillas_unicas": int(np.count_nonzero(self.visitas_heroes[i])),
                 "comunicacion": self._obtener_info_comunicacion(False, i),
+                "mision": info_mision_h,
             }
             
             estados_jugadores.append(estado_personal)
@@ -792,7 +1163,9 @@ class BosqueEnv:
                     extra = self.fuente_hud_peq.render(f"+{j['hp'] - 5}", True, (255, 168, 178))
                     self.pantalla.blit(extra, (col_x + 26 + 5 * 15 + 2, 7))
             else:
-                ko_txt = self.fuente_hud_peq.render("CAÍDO", True, (230, 82, 82))
+                etq_ko = "PARALIZADO" if (self.modo_mision and j.get("paralizado")) else "CAÍDO"
+                col_ko = (120, 220, 255) if (self.modo_mision and j.get("paralizado")) else (230, 82, 82)
+                ko_txt = self.fuente_hud_peq.render(etq_ko, True, col_ko)
                 self.pantalla.blit(ko_txt, (col_x + 26, 7))
 
             pts_j = j.get("puntuacion_actual", 0.0)
@@ -835,6 +1208,26 @@ class BosqueEnv:
             leyenda = self.fuente_hud_peq.render(sfx_txt, True, sfx_col)
             self.pantalla.blit(leyenda, (ancho_mapa - leyenda.get_width() - 10, 47))
 
+        # Barra de tareas en Motor v3
+        if self.modo_mision:
+            pygame.draw.line(self.pantalla, (58, 52, 74), (0, 62), (ancho_mapa, 62), 1)
+            if self.salida_abierta:
+                t_txt = "🔓 PORTAL ABIERTO — ¡Cruza la salida!"
+                t_col = (120, 240, 150)
+            else:
+                partes = []
+                for t in self.tareas_activas:
+                    chk = "✓" if t["completada"] else "·"
+                    if t["tipo"] == "frutas":
+                        partes.append(f"{chk}Frutas {t['progreso']}/{t['meta']}")
+                    elif t["tipo"] == "switch":
+                        partes.append(f"{chk}Switch {t['progreso']}/1")
+                    elif t["tipo"] == "gemas":
+                        partes.append(f"{chk}Gemas {t['progreso']}/{t['meta']}")
+                t_txt = "🔒 Tareas: " + " | ".join(partes)
+                t_col = (255, 206, 86)
+            self.pantalla.blit(self.fuente_hud_peq.render(t_txt, True, t_col), (10, 65))
+
         # --- 3. DIBUJAR TERRENO DEL BOSQUE ---
         def pos_px(coordenada):
             return coordenada[0] * self.tamano_celda, y_off + coordenada[1] * self.tamano_celda
@@ -854,10 +1247,32 @@ class BosqueEnv:
                         sombras_dibujadas.add((nx, ny))
                         self.pantalla.blit(self.sprites.sombra_zona, pos_px((nx, ny)))
 
-        # Portales (Entrada rúnica azul y Salida dorada animada)
+        # Portales (Entrada rúnica azul y Salida dorada animada o trancada con candado)
         self.pantalla.blit(self.sprites.entrada, pos_px(self.entrada))
         sprite_salida = self.sprites.salidas[(self.frame_render // 4) % 2]
         self.pantalla.blit(sprite_salida, pos_px(self.salida))
+        if self.modo_mision and not self.salida_abierta:
+            sx, sy = pos_px(self.salida)
+            s_lock = pygame.Surface((self.tamano_celda, self.tamano_celda), pygame.SRCALPHA)
+            s_lock.fill((18, 12, 28, 150))
+            self.pantalla.blit(s_lock, (sx, sy))
+            pygame.draw.line(self.pantalla, (235, 92, 92), (sx + 3, sy + 3), (sx + self.tamano_celda - 4, sy + self.tamano_celda - 4), 2)
+            pygame.draw.line(self.pantalla, (235, 92, 92), (sx + self.tamano_celda - 4, sy + 3), (sx + 3, sy + self.tamano_celda - 4), 2)
+
+        # Objetos de tareas v3 (Switch Rúnico y Gemas)
+        if self.modo_mision:
+            if self.switch_pos is not None:
+                swx, swy = pos_px(self.switch_pos)
+                col_sw = (90, 238, 140) if self.switch_activado else (255, 192, 56)
+                pygame.draw.rect(self.pantalla, (36, 30, 52), (swx + 3, swy + 3, self.tamano_celda - 6, self.tamano_celda - 6), border_radius=4)
+                pygame.draw.rect(self.pantalla, col_sw, (swx + 3, swy + 3, self.tamano_celda - 6, self.tamano_celda - 6), 2, border_radius=4)
+                pygame.draw.circle(self.pantalla, col_sw, (swx + self.tamano_celda // 2, swy + self.tamano_celda // 2), 4)
+            for gx, gy in self.gemas:
+                px_g, py_g = pos_px((gx, gy))
+                cx_g, cy_g = px_g + self.tamano_celda // 2, py_g + self.tamano_celda // 2
+                pts_g = [(cx_g, cy_g - 8), (cx_g + 7, cy_g), (cx_g, cy_g + 8), (cx_g - 7, cy_g)]
+                pygame.draw.polygon(self.pantalla, (64, 230, 255), pts_g)
+                pygame.draw.polygon(self.pantalla, (230, 252, 255), pts_g, 1)
 
         # Árboles frondosos y frutas brillantes
         for a in self.arboles:
@@ -865,17 +1280,25 @@ class BosqueEnv:
         for f in self.frutas:
             self.pantalla.blit(self.sprites.fruta, pos_px(f))
 
+        # Llamaradas activas de los Dragones (Aliento de Fuego v3)
+        if self.llamas_activas:
+            for ll in self.llamas_activas:
+                for lx, ly in ll["celdas"]:
+                    fx, fy = pos_px((lx, ly))
+                    cx_f, cy_f = fx + self.tamano_celda // 2, fy + self.tamano_celda // 2
+                    pygame.draw.circle(self.pantalla, (255, 96, 28), (cx_f, cy_f), 10)
+                    pygame.draw.circle(self.pantalla, (255, 224, 72), (cx_f, cy_f), 6)
+
         # Dragones IA animados (B0 carmesí, B1 obsidiana/esmeralda, aleteo en 2 frames)
         for idx, c in enumerate(self.criaturas):
             sprite_dragon = self.sprites.obtener_dragon(idx, (self.frame_render // 3 + idx) % 2)
             self.pantalla.blit(sprite_dragon, pos_px(c))
 
-        # Héroes (estilo Link con túnica verde/azul)
+        # Héroes (activos y paralizados en v3)
         for j in self.jugadores:
             if j["hp"] > 0:
                 px, py = pos_px((j["x"], j["y"]))
                 if self._en_zona_segura(j["x"], j["y"]):
-                    # Halo sutil de protección cuando el héroe está bajo sombra segura
                     pygame.draw.circle(
                         self.pantalla,
                         (120, 238, 168),
@@ -884,6 +1307,13 @@ class BosqueEnv:
                         1,
                     )
                 self.pantalla.blit(self.sprites.obtener_heroe(j["id"]), (px, py))
+            elif self.modo_mision and j.get("paralizado"):
+                px, py = pos_px((j["x"], j["y"]))
+                self.pantalla.blit(self.sprites.obtener_heroe(j["id"]), (px, py))
+                hielo = pygame.Surface((self.tamano_celda, self.tamano_celda), pygame.SRCALPHA)
+                hielo.fill((96, 206, 255, 130))
+                self.pantalla.blit(hielo, (px, py))
+                pygame.draw.rect(self.pantalla, (168, 236, 255), (px + 1, py + 1, self.tamano_celda - 2, self.tamano_celda - 2), 2)
 
         # --- 4. NIEBLA DE GUERRA DE 2 NIVELES (Fase 3) ---
         if hasattr(self, 'fase_juego') and self.fase_juego == 3:

@@ -151,6 +151,12 @@ html, body {
   border-color: rgba(245, 200, 66, 0.5);
 }
 
+.hud-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .badge-com {
   background: rgba(255, 255, 255, 0.06);
   color: var(--muted);
@@ -166,6 +172,68 @@ html, body {
   background: rgba(64, 230, 255, 0.16);
   color: #66ecff;
   border-color: rgba(64, 230, 255, 0.52);
+}
+
+.badge-com.modo-v3 {
+  background: rgba(255, 118, 46, 0.22);
+  color: #ffb86c;
+  border-color: rgba(255, 130, 52, 0.65);
+}
+
+.hud-tareas-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding-top: 3px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  color: #ffd670;
+}
+
+.hud-tareas-bar.abierta {
+  color: #7df29c;
+}
+
+.tarea-chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 206, 86, 0.35);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.tarea-chip.ok {
+  background: rgba(78, 204, 86, 0.16);
+  border-color: rgba(78, 204, 86, 0.55);
+  color: #8af09a;
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+
+.paralizado-txt {
+  color: #7ee3ff;
+  font-weight: 800;
+}
+
+.badge-xray {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  border: 1px solid var(--card-border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-weight: 800;
+  font-size: 0.69rem;
+  cursor: pointer;
+}
+
+.badge-xray.activo {
+  background: rgba(244, 96, 255, 0.2);
+  color: #f79bff;
+  border-color: rgba(244, 96, 255, 0.62);
+  box-shadow: 0 0 8px rgba(244, 96, 255, 0.25);
 }
 
 .hud-com-bar {
@@ -725,4 +793,183 @@ html, body {
 
 .oculto {
   display: none !important;
+}
+
+/* Rayos-X Cerebral + Traductor del Lenguaje en vivo */
+.xray-panel {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  z-index: 7;
+  background: rgba(13, 11, 22, 0.84);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(244, 96, 255, 0.42);
+  border-radius: 9px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.xray-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.xray-focos,
+.xray-toggles {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.xray-pill {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  font-family: ui-monospace, Consolas, monospace;
+  cursor: pointer;
+}
+
+.xray-pill.activo {
+  background: rgba(244, 96, 255, 0.24);
+  color: #fff;
+  border-color: rgba(244, 96, 255, 0.72);
+}
+
+.xray-mente {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.65rem;
+  color: #e4e7f5;
+}
+
+.xray-q-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.xray-q-chip.top {
+  background: rgba(245, 200, 66, 0.18);
+  border-color: rgba(245, 200, 66, 0.7);
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.xray-radio {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.67rem;
+  color: #bdefff;
+  background: rgba(64, 230, 255, 0.08);
+  border-left: 2px solid #40e6ff;
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xray-dic-card {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 76px;
+  bottom: 10px;
+  z-index: 9;
+  background: rgba(16, 13, 28, 0.94);
+  backdrop-filter: blur(5px);
+  border: 1px solid rgba(245, 200, 66, 0.5);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+}
+
+.xray-dic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: rgba(245, 200, 66, 0.1);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+.xray-dic-body {
+  padding: 8px 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.71rem;
+  line-height: 1.35;
+}
+
+.dic-sec-title {
+  font-weight: 800;
+  font-size: 0.74rem;
+  color: var(--text);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 3px;
+}
+
+.dic-row {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 6px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dic-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dic-sym {
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 900;
+  font-size: 0.9rem;
+}
+
+.dic-glosa {
+  font-weight: 700;
+  color: var(--text);
+  flex: 1;
+}
+
+.dic-freq {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+
+.dic-meta {
+  font-size: 0.65rem;
+  color: var(--muted);
 }

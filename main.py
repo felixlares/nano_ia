@@ -7,6 +7,8 @@ from agentes.nano_ia import (
     AgenteBestia,
     AgenteIACom,
     AgenteBestiaCom,
+    AgenteIAV3,
+    AgenteBestiaV3,
     GestorHallOfFame,
     NUM_SENALES,
 )
@@ -120,17 +122,22 @@ def seleccionar_por_menu(carpeta="cerebros_guardados"):
     return sel_h0, sel_h1, sel_b0, sel_b1
 
 
-def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final", comunicacion=False):
+def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final", comunicacion=False, modo_v3=False):
     """Ejecuta una partida visual adversarial: Héroes (h0/h1) vs Dragones IA (b0/b1)."""
     num_jugadores = 2
-    carpeta = "cerebros_guardados_com" if comunicacion else "cerebros_guardados"
-    juego = BosqueEnv(num_jugadores, comunicacion=comunicacion, modo_cooperativo=comunicacion)
-    if comunicacion:
+    usar_com = comunicacion or modo_v3
+    carpeta = "cerebros_guardados_v3" if modo_v3 else ("cerebros_guardados_com" if usar_com else "cerebros_guardados")
+    juego = BosqueEnv(num_jugadores, comunicacion=usar_com, modo_cooperativo=usar_com, modo_mision=modo_v3)
+    if modo_v3:
+        agentes = [AgenteIAV3(id_agente=i, carpeta_modelos=carpeta) for i in range(num_jugadores)]
+        bestias = [AgenteBestiaV3(id_bestia=i, carpeta_modelos=carpeta) for i in range(num_jugadores)]
+    elif usar_com:
         agentes = [AgenteIACom(id_agente=i, carpeta_modelos=carpeta) for i in range(num_jugadores)]
         bestias = [AgenteBestiaCom(id_bestia=i, carpeta_modelos=carpeta) for i in range(num_jugadores)]
     else:
         agentes = [AgenteIA(id_agente=i) for i in range(num_jugadores)]
         bestias = [AgenteBestia(id_bestia=i) for i in range(num_jugadores)]
+    comunicacion = usar_com
     hall = GestorHallOfFame(carpeta_modelos=agentes[0].carpeta_modelos)
     _, record_top1 = hall.obtener_meta_ranking("campeon")
 
@@ -166,7 +173,7 @@ def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final", 
             if comunicacion:
                 bestia.epsilon_senal = 0.0
 
-    modo_txt = " [COMUNICACIÓN EMERGENTE 🗣️]" if comunicacion else ""
+    modo_txt = " [MOTOR V3 TÁCTICO 🔥]" if modo_v3 else (" [COMUNICACIÓN EMERGENTE 🗣️]" if comunicacion else "")
     print(
         f"[*] Duelo cargado{modo_txt} -> H0:{etiquetas_h[0]} | H1:{etiquetas_h[1]} "
         f"VS B0:{etiquetas_b[0]} | B1:{etiquetas_b[1]}"
@@ -180,7 +187,7 @@ def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final", 
     estados = juego.reset(meta_ranking=record_top1)
     estados_bestias = juego.obtener_estados_bestias()
     juego.render()
-    titulo_pref = "El Bosque [COM]" if comunicacion else "El Bosque"
+    titulo_pref = "El Bosque [V3 Táctico]" if modo_v3 else ("El Bosque [COM]" if comunicacion else "El Bosque")
     pygame.display.set_caption(
         f"{titulo_pref} | H0:{etiquetas_h[0]} H1:{etiquetas_h[1]} vs B0:{etiquetas_b[0]} B1:{etiquetas_b[1]}"
     )
@@ -204,6 +211,10 @@ def demo_visual(sel_h0="final", sel_h1="final", sel_b0="final", sel_b1="final", 
                     senales.append(sen_m)
                 else:
                     acciones.append(agente.tomar_decision(estados[i]))
+            elif modo_v3 and juego.jugadores[i].get("paralizado"):
+                _, sen_m = agente.tomar_decision(estados[i])
+                acciones.append(4)
+                senales.append(sen_m)
             else:
                 acciones.append(4)
                 if comunicacion:
@@ -257,9 +268,15 @@ def main():
         action="store_true",
         help="Activa el modo Comunicación Emergente (cerebros_guardados_com/ + ondas sonoras)",
     )
+    parser.add_argument(
+        "--v3",
+        dest="modo_v3",
+        action="store_true",
+        help="Activa Motor v3 Táctico (Tareas, Fuego de dragón, Parálisis/Rescate y Lenguaje)",
+    )
     args = parser.parse_args()
 
-    carpeta = "cerebros_guardados_com" if args.comunicacion else "cerebros_guardados"
+    carpeta = "cerebros_guardados_v3" if args.modo_v3 else ("cerebros_guardados_com" if args.comunicacion else "cerebros_guardados")
 
     if args.listar:
         listar_cerebros_disponibles(carpeta=carpeta)
@@ -267,10 +284,10 @@ def main():
 
     if args.menu:
         sel_h0, sel_h1, sel_b0, sel_b1 = seleccionar_por_menu(carpeta=carpeta)
-        demo_visual(sel_h0, sel_h1, sel_b0, sel_b1, comunicacion=args.comunicacion)
+        demo_visual(sel_h0, sel_h1, sel_b0, sel_b1, comunicacion=args.comunicacion, modo_v3=args.modo_v3)
         return
 
-    demo_visual(args.h0, args.h1, args.b0, args.b1, comunicacion=args.comunicacion)
+    demo_visual(args.h0, args.h1, args.b0, args.b1, comunicacion=args.comunicacion, modo_v3=args.modo_v3)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@ CARPETA_ORIGEN = "cerebros_guardados"
 CARPETA_DESTINO = os.path.join("docs", "cerebros")
 CARPETA_ORIGEN_COM = "cerebros_guardados_com"
 CARPETA_DESTINO_COM = os.path.join("docs", "cerebros_com")
+CARPETA_ORIGEN_V3 = "cerebros_guardados_v3"
+CARPETA_DESTINO_V3 = os.path.join("docs", "cerebros_v3")
 CAPAS_ORDEN = ["capa_entrada", "capa_oculta_1", "capa_oculta_2", "capa_salida"]
 CAPA_SENAL = "capa_senal"
 
@@ -75,6 +77,13 @@ def exportar_carpeta(carpeta_origen, carpeta_destino, etiqueta_modo="base"):
 
     record_top1 = float(ranking_raw["campeon"][0]["puntuacion"]) if ranking_raw.get("campeon") else 0.0
 
+    # Leer diccionario de lenguaje emergente si fue generado por analizar_lenguaje.py
+    ruta_dicc = os.path.join(carpeta_origen, "diccionario_lenguaje.json")
+    diccionario_lenguaje = None
+    if os.path.exists(ruta_dicc):
+        with open(ruta_dicc, mode="r", encoding="utf-8") as fd:
+            diccionario_lenguaje = json.load(fd)
+
     catalogo = {
         "version": 2,
         "modo": etiqueta_modo,
@@ -83,6 +92,8 @@ def exportar_carpeta(carpeta_origen, carpeta_destino, etiqueta_modo="base"):
         "heroes": [],
         "bestias": [],
     }
+    if diccionario_lenguaje is not None:
+        catalogo["diccionario_lenguaje"] = diccionario_lenguaje
 
     archivos_pth = sorted(glob.glob(os.path.join(carpeta_origen, "*.pth")))
     if not archivos_pth:
@@ -187,6 +198,7 @@ def exportar_carpeta(carpeta_origen, carpeta_destino, etiqueta_modo="base"):
 def exportar_todos():
     exportar_carpeta(CARPETA_ORIGEN, CARPETA_DESTINO, etiqueta_modo="clasico")
     exportar_carpeta(CARPETA_ORIGEN_COM, CARPETA_DESTINO_COM, etiqueta_modo="comunicacion")
+    exportar_carpeta(CARPETA_ORIGEN_V3, CARPETA_DESTINO_V3, etiqueta_modo="mision_v3")
 
 
 if __name__ == "__main__":
